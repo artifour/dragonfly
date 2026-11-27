@@ -54,7 +54,7 @@ func (c Crossbow) ContinueCharge(releaser Releaser, tx *world.Tx, ctx *UseContex
 
 	chargeDuration, qcLevel := c.chargeDuration(held)
 	if duration.Seconds() <= 0.1 {
-		tx.PlaySound(releaser.Position(), sound.CrossbowLoad{Stage: sound.CrossbowLoadingStart, QuickCharge: qcLevel > 0})
+		tx.PlayEntitySound(releaser, releaser.Position(), sound.CrossbowLoad{Stage: sound.CrossbowLoadingStart, QuickCharge: qcLevel > 0})
 	}
 
 	// Base reload time is 25 ticks; each Quick Charge level reduces by 5 ticks
@@ -65,11 +65,11 @@ func (c Crossbow) ContinueCharge(releaser Releaser, tx *world.Tx, ctx *UseContex
 
 	// Play sound after every 16 ticks (adjusted by Quick Charge)
 	if adjustedTicks%16 == 0 {
-		tx.PlaySound(releaser.Position(), sound.CrossbowLoad{Stage: sound.CrossbowLoadingMiddle, QuickCharge: qcLevel > 0})
+		tx.PlayEntitySound(releaser, releaser.Position(), sound.CrossbowLoad{Stage: sound.CrossbowLoadingMiddle, QuickCharge: qcLevel > 0})
 	}
 
 	if progress := float64(duration) / float64(chargeDuration); progress >= 1 {
-		tx.PlaySound(releaser.Position(), sound.CrossbowLoad{Stage: sound.CrossbowLoadingEnd, QuickCharge: qcLevel > 0})
+		tx.PlayEntitySound(releaser, releaser.Position(), sound.CrossbowLoad{Stage: sound.CrossbowLoadingEnd, QuickCharge: qcLevel > 0})
 	}
 }
 
@@ -150,7 +150,7 @@ func (c Crossbow) ReleaseCharge(releaser Releaser, tx *world.Tx, ctx *UseContext
 	held, left := releaser.HeldItems()
 	crossbow := held.WithItem(c)
 	releaser.SetHeldItems(crossbow, left)
-	tx.PlaySound(releaser.Position(), sound.CrossbowShoot{})
+	tx.PlayEntitySound(releaser, releaser.Position(), sound.CrossbowShoot{})
 	return true
 }
 

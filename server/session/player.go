@@ -89,6 +89,14 @@ func (s *Session) SendRespawn(pos mgl64.Vec3, c Controllable) {
 	})
 }
 
+func (s *Session) SendSearchingRespawn(pos mgl64.Vec3, c Controllable) {
+	s.writePacket(&packet.Respawn{
+		Position:        vec64To32(pos.Add(entityOffset(c))),
+		State:           packet.RespawnStateSearchingForSpawn,
+		EntityRuntimeID: selfEntityRuntimeID,
+	})
+}
+
 // SendPlayerSpawn updates the player's spawn point on the client-side. There is currently little reason
 // to do so other than to prevent the client-side "Respawn point set" message when sleeping in a bed.
 func (s *Session) SendPlayerSpawn(pos mgl64.Vec3) {
@@ -520,7 +528,7 @@ func (s *Session) SendGameMode(c Controllable) {
 // SendAbilities sends the abilities of the Controllable entity of the session to the client.
 func (s *Session) SendAbilities(c Controllable) {
 	mode, abilities := c.GameMode(), uint32(0)
-	if mode.AllowsFlying() {
+	if allowsFlying(c) {
 		abilities |= protocol.AbilityMayFly
 		if c.Flying() {
 			abilities |= protocol.AbilityFlying
@@ -528,21 +536,23 @@ func (s *Session) SendAbilities(c Controllable) {
 	}
 	if !mode.HasCollision() {
 		abilities |= protocol.AbilityNoClip
-		defer c.StartFlying()
+		if !flightStateManaged(c) && allowsFlying(c) {
+			defer c.StartFlying()
+		}
 		// If the client is currently on the ground and turned to spectator mode, it will be unable to sprint during
 		// flight. In order to allow this, we force the client to be flying through a MovePlayer packet.
 		s.ViewEntityTeleport(c, c.Position())
 	}
-	if !mode.AllowsTakingDamage() {
+	if !mode.AllowsTakingDamage() || isSpirit(c) {
 		abilities |= protocol.AbilityInvulnerable
 	}
-	if mode.CreativeInventory() {
+	if mode.CreativeInventory() && !isSpirit(c) {
 		abilities |= protocol.AbilityInstantBuild
 	}
-	if mode.AllowsEditing() {
+	if mode.AllowsEditing() && !isSpirit(c) {
 		abilities |= protocol.AbilityBuild | protocol.AbilityMine
 	}
-	if mode.AllowsInteraction() {
+	if mode.AllowsInteraction() && !isSpirit(c) {
 		abilities |= protocol.AbilityDoorsAndSwitches | protocol.AbilityOpenContainers | protocol.AbilityAttackPlayers | protocol.AbilityAttackMobs
 	}
 	if mode == world.GameModeSpectator {
@@ -565,9 +575,32 @@ func (s *Session) SendAbilities(c Controllable) {
 		},
 	}}
 	if mode == world.GameModeSpectator {
-		pk.AbilityData.Layers = append([]protocol.AbilityLayer{spectatorAbilityLayer}, pk.AbilityData.Layers...)
+		layer := spectatorAbilityLayer
+		if flightStateManaged(c) {
+			layer.Values &^= protocol.AbilityMayFly | protocol.AbilityFlying
+			if allowsFlying(c) {
+				layer.Values |= protocol.AbilityMayFly
+				if c.Flying() {
+					layer.Values |= protocol.AbilityFlying
+				}
+			}
+		}
+		pk.AbilityData.Layers = append([]protocol.AbilityLayer{layer}, pk.AbilityData.Layers...)
 	}
 	s.writePacket(pk)
+}
+
+// allowsFlying сохраняет стандартное поведение для сущностей без своей политики.
+func allowsFlying(c Controllable) bool {
+	if policy, ok := c.(interface{ AllowsFlying() bool }); ok {
+		return policy.AllowsFlying()
+	}
+	return c.GameMode().AllowsFlying()
+}
+
+func flightStateManaged(c Controllable) bool {
+	policy, ok := c.(interface{ FlightStateManaged() bool })
+	return ok && policy.FlightStateManaged()
 }
 
 // spectatorAbilityLayer is the ability layer sent on top of the base layer of a player in spectator mode. It keeps
@@ -713,6 +746,14 @@ func (s *Session) broadcastArmourFunc(tx *world.Tx, c Controllable) inventory.Sl
 		if !inTransaction {
 			s.sendItem(after, slot, protocol.WindowIDArmour)
 		}
+		// Смена Swift Sneak меняет клиентский множитель даже без смены позы.
+		if slot == 2 {
+			if sn, ok := c.(sneaker); ok && sn.Sneaking() {
+				if setter, ok := c.(interface{ SetSpeed(float64) }); ok {
+					setter.SetSpeed(c.Speed())
+				}
+			}
+		}
 		if before.Comparable(after) && before.Empty() == after.Empty() {
 			// Only send armour if the item type actually changed.
 			return
@@ -722,7 +763,7 @@ func (s *Session) broadcastArmourFunc(tx *world.Tx, c Controllable) inventory.Sl
 		}
 
 		if !after.Empty() && inTransaction {
-			tx.PlaySound(entity.EyePosition(c), sound.EquipItem{Item: after.Item()})
+			tx.PlayEntitySound(c, entity.EyePosition(c), sound.EquipItem{Item: after.Item()})
 		}
 	}
 }

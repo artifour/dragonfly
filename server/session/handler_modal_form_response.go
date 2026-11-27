@@ -26,7 +26,7 @@ func (h *ModalFormResponseHandler) Handle(p packet.Packet, _ *Session, tx *world
 	h.mu.Unlock()
 
 	resp, exists := pk.ResponseData.Value()
-	if !ok && !exists {
+	if !ok && (!exists || pk.FormID <= h.currentID.Load()) {
 		// Sometimes the client seems to send a second response with no data, which would cause the player to be kicked
 		// by the server. This should patch that.
 		return nil
@@ -37,6 +37,12 @@ func (h *ModalFormResponseHandler) Handle(p packet.Packet, _ *Session, tx *world
 	}
 	if !ok {
 		return fmt.Errorf("no form with ID %v currently opened", pk.FormID)
+	}
+	if isSpirit(c) {
+		allowed, ok := f.(interface{ SpiritForm() bool })
+		if !ok || !allowed.SpiritForm() {
+			return nil
+		}
 	}
 	if err := f.SubmitJSON(resp, c, tx); err != nil {
 		return fmt.Errorf("error submitting form data: %w", err)

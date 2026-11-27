@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
+	"github.com/df-mc/dragonfly/server/player/input"
 	"github.com/df-mc/dragonfly/server/world"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
@@ -68,6 +69,13 @@ func (h PlayerAuthInputHandler) handleMovement(pk *packet.PlayerAuthInput, s *Se
 
 // handleActions handles the actions with the world that are present in the PlayerAuthInput packet.
 func (h PlayerAuthInputHandler) handleActions(pk *packet.PlayerAuthInput, s *Session, tx *world.Tx, c Controllable) error {
+	if isSpirit(c) {
+		h.handleInputFlags(pk.InputData, s, c)
+		if req, ok := pk.ItemStackRequest.Value(); ok && pk.InputData.Load(packet.InputFlagPerformItemStackRequest) {
+			s.handlers[packet.IDItemStackRequest].(*ItemStackRequestHandler).reject(req.RequestID, s, tx)
+		}
+		return nil
+	}
 	if pk.InputData.Load(packet.InputFlagPerformItemInteraction) {
 		data, ok := pk.ItemInteractionData.Value()
 		if !ok {
@@ -115,7 +123,18 @@ func (h PlayerAuthInputHandler) handleInputFlags(flags protocol.InputFlags, s *S
 	if flags.Load(packet.InputFlagStopSprinting) {
 		c.StopSprinting()
 	}
-	if sneaking := flags.Load(packet.InputFlagSneaking); sneaking != c.Sneaking() {
+	if receiver, ok := c.(interface {
+		UpdateSneakInput(bool, bool, bool)
+	}); ok {
+		receiver.UpdateSneakInput(
+			flags.Load(packet.InputFlagSneakPressedRaw),
+			flags.Load(packet.InputFlagSneakReleasedRaw),
+			flags.Load(packet.InputFlagSneakCurrentRaw),
+		)
+	}
+
+	sneaking := flags.Load(packet.InputFlagSneaking) && !s.InputLocked(input.Sneak())
+	if sneaking != c.Sneaking() {
 		if sneaking {
 			c.StartSneaking()
 		} else {
@@ -128,7 +147,7 @@ func (h PlayerAuthInputHandler) handleInputFlags(flags protocol.InputFlags, s *S
 	if flags.Load(packet.InputFlagStopSwimming) {
 		c.StopSwimming()
 	}
-	if flags.Load(packet.InputFlagStartGliding) {
+	if flags.Load(packet.InputFlagStartGliding) && !isSpirit(c) {
 		c.StartGliding()
 	}
 	if flags.Load(packet.InputFlagStopGliding) {
@@ -143,20 +162,20 @@ func (h PlayerAuthInputHandler) handleInputFlags(flags protocol.InputFlags, s *S
 	if flags.Load(packet.InputFlagStopCrawling) {
 		c.StopCrawling()
 	}
-	if flags.Load(packet.InputFlagMissedSwing) {
+	if flags.Load(packet.InputFlagMissedSwing) && !isSpirit(c) {
 		s.swingingArm.Store(true)
 		defer s.swingingArm.Store(false)
 		c.PunchAir()
 	}
 	if flags.Load(packet.InputFlagStartFlying) {
-		if !c.GameMode().AllowsFlying() {
+		if !allowsFlying(c) {
 			s.conf.Log.Debug("process packet: PlayerAuthInput: flying flag enabled while unable to fly")
 			s.SendAbilities(c)
 		} else {
 			c.StartFlying()
 		}
 	}
-	if flags.Load(packet.InputFlagStopFlying) && c.GameMode() != world.GameModeSpectator {
+	if flags.Load(packet.InputFlagStopFlying) && (c.GameMode() != world.GameModeSpectator || flightStateManaged(c)) {
 		c.StopFlying()
 	}
 }

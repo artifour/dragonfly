@@ -43,10 +43,7 @@ type OffsetEntity interface {
 
 // entityHidden checks if a world.Entity is being explicitly hidden from the Session.
 func (s *Session) entityHidden(e world.Entity) bool {
-	s.entityMutex.RLock()
-	_, ok := s.hiddenEntities[e.H().UUID()]
-	s.entityMutex.RUnlock()
-	return ok
+	return s.handleHidden(e.H())
 }
 
 // ViewEntity ...
@@ -63,6 +60,13 @@ func (s *Session) ViewEntity(e world.Entity) {
 	_, controllable := e.(Controllable)
 
 	s.entityMutex.Lock()
+	if controllable {
+		if _, shown := s.shownPlayers[e.H()]; shown {
+			s.entityMutex.Unlock()
+			return
+		}
+		s.shownPlayers[e.H()] = struct{}{}
+	}
 	if id, ok := s.entityRuntimeIDs[e.H()]; ok && controllable {
 		runtimeID = id
 	} else {
@@ -183,7 +187,10 @@ func (s *Session) HideEntity(e world.Entity) {
 
 	s.entityMutex.Lock()
 	id, ok := s.entityRuntimeIDs[e.H()]
-	if _, controllable := e.(Controllable); !controllable {
+	if _, controllable := e.(Controllable); controllable {
+		_, ok = s.shownPlayers[e.H()]
+		delete(s.shownPlayers, e.H())
+	} else {
 		delete(s.entityRuntimeIDs, e.H())
 		delete(s.entities, id)
 	}
@@ -197,8 +204,11 @@ func (s *Session) HideEntity(e world.Entity) {
 
 // ViewEntityMovement ...
 func (s *Session) ViewEntityMovement(e world.Entity, pos mgl64.Vec3, rot cube.Rotation, onGround bool) {
+	if s.entityHidden(e) {
+		return
+	}
 	id := s.entityRuntimeID(e)
-	if (id == selfEntityRuntimeID && s.moving) || s.entityHidden(e) {
+	if id == selfEntityRuntimeID && s.moving {
 		return
 	}
 	s.viewEntityAbsoluteMovement(id, e, pos, rot, onGround, false)
@@ -260,10 +270,10 @@ func (s *Session) ViewTimeCycle(doDayLightCycle bool) {
 
 // ViewEntityTeleport ...
 func (s *Session) ViewEntityTeleport(e world.Entity, position mgl64.Vec3) {
-	id := s.entityRuntimeID(e)
 	if s.entityHidden(e) {
 		return
 	}
+	id := s.entityRuntimeID(e)
 
 	yaw, pitch := e.Rotation().Elem()
 	if id == selfEntityRuntimeID {
@@ -295,8 +305,11 @@ func (s *Session) ViewEntityTeleport(e world.Entity, position mgl64.Vec3) {
 
 // ViewEntityItems ...
 func (s *Session) ViewEntityItems(e world.Entity) {
+	if s.entityHidden(e) {
+		return
+	}
 	runtimeID := s.entityRuntimeID(e)
-	if runtimeID == selfEntityRuntimeID || s.entityHidden(e) {
+	if runtimeID == selfEntityRuntimeID {
 		// Don't view the items of the entity if the entity is the Controllable entity of the session.
 		return
 	}
@@ -322,8 +335,11 @@ func (s *Session) ViewEntityItems(e world.Entity) {
 
 // ViewEntityArmour ...
 func (s *Session) ViewEntityArmour(e world.Entity) {
+	if s.entityHidden(e) {
+		return
+	}
 	runtimeID := s.entityRuntimeID(e)
-	if runtimeID == selfEntityRuntimeID || s.entityHidden(e) {
+	if runtimeID == selfEntityRuntimeID {
 		// Don't view the items of the entity if the entity is the Controllable entity of the session.
 		return
 	}
@@ -377,6 +393,12 @@ func (s *Session) ViewSleepingPlayers(sleeping, total int) {
 
 // ViewParticle ...
 func (s *Session) ViewParticle(pos mgl64.Vec3, p world.Particle) {
+	if sourced, ok := p.(world.EntityParticle); ok {
+		if s.handleHidden(sourced.Source) {
+			return
+		}
+		p = sourced.Particle
+	}
 	switch pa := p.(type) {
 	case particle.DragonEggTeleport:
 		xSign, ySign, zSign := 0, 0, 0
@@ -536,6 +558,12 @@ func tierToSoundEvent(tier item.ArmourTier) string {
 
 // playSound plays a world.Sound at a position, disabling relative volume if set to true.
 func (s *Session) playSound(pos mgl64.Vec3, t world.Sound, disableRelative bool) {
+	if sourced, ok := t.(world.EntitySound); ok {
+		if s.handleHidden(sourced.Source) {
+			return
+		}
+		t = sourced.Sound
+	}
 	pk := &packet.LevelSoundEvent{
 		Position:              vec64To32(pos),
 		EntityType:            ":",
@@ -1023,6 +1051,10 @@ func (s *Session) ViewBlockUpdate(pos cube.Pos, b world.Block, layer int) {
 
 // ViewEntityAction ...
 func (s *Session) ViewEntityAction(e world.Entity, a world.EntityAction) {
+	if s.entityHidden(e) {
+		return
+	}
+
 	switch act := a.(type) {
 	case entity.SwingArmAction:
 		if _, ok := e.(Controllable); ok {
@@ -1068,6 +1100,9 @@ func (s *Session) ViewEntityAction(e world.Entity, a world.EntityAction) {
 			EventType:       packet.ActorEventDeath,
 		})
 	case entity.PickedUpAction:
+		if s.entityHidden(act.Collector) {
+			return
+		}
 		s.writePacket(&packet.TakeItemActor{
 			ItemEntityRuntimeID:  s.entityRuntimeID(e),
 			TakerEntityRuntimeID: s.entityRuntimeID(act.Collector),
@@ -1114,6 +1149,10 @@ func (s *Session) ViewEntityAction(e world.Entity, a world.EntityAction) {
 
 // ViewEntityState ...
 func (s *Session) ViewEntityState(e world.Entity) {
+	if s.entityHidden(e) {
+		return
+	}
+
 	s.writePacket(&packet.SetActorData{
 		EntityRuntimeID: s.entityRuntimeID(e),
 		EntityMetadata:  s.entityMetadata(e),
@@ -1154,6 +1193,10 @@ func (s *Session) entityMetadata(e world.Entity) protocol.EntityMetadata {
 
 // ViewEntityAnimation ...
 func (s *Session) ViewEntityAnimation(e world.Entity, a world.EntityAnimation) {
+	if s.entityHidden(e) {
+		return
+	}
+
 	s.writePacket(&packet.AnimateEntity{
 		Animation:     a.Name(),
 		NextState:     a.NextState(),
@@ -1333,6 +1376,10 @@ func (s *Session) ViewBlockAction(pos cube.Pos, a world.BlockAction) {
 
 // ViewEmote ...
 func (s *Session) ViewEmote(player world.Entity, emote uuid.UUID) {
+	if s.entityHidden(player) {
+		return
+	}
+
 	flags := byte(packet.EmoteFlagServerSide)
 	if s.emoteChatMuted {
 		flags |= packet.EmoteFlagMuteChat
@@ -1346,6 +1393,10 @@ func (s *Session) ViewEmote(player world.Entity, emote uuid.UUID) {
 
 // ViewSkin ...
 func (s *Session) ViewSkin(e world.Entity) {
+	if s.entityHidden(e) {
+		return
+	}
+
 	if v, ok := e.(Controllable); ok {
 		s.writePacket(&packet.PlayerSkin{
 			UUID: v.UUID(),
@@ -1386,6 +1437,10 @@ func (s *Session) ViewWeather(raining, thunder bool) {
 
 // ViewEntityWake ...
 func (s *Session) ViewEntityWake(e world.Entity) {
+	if s.entityHidden(e) {
+		return
+	}
+
 	s.writePacket(&packet.Animate{
 		EntityRuntimeID: s.entityRuntimeID(e),
 		ActionType:      packet.AnimateActionStopSleep,
