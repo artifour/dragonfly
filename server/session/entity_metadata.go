@@ -37,6 +37,27 @@ func (s *Session) parseEntityMetadata(e world.Entity) protocol.EntityMetadata {
 		m.SetFlag(protocol.EntityDataKeyFlags, protocol.EntityDataFlagLingering)
 	}
 	s.addSpecificMetadata(e, m)
+	if rider, ok := e.(interface {
+		Vehicle() *world.EntityHandle
+		RidingSeat() mgl64.Vec3
+	}); ok && rider.Vehicle() != nil && !s.handleHidden(rider.Vehicle()) {
+		m.SetFlag(protocol.EntityDataKeyFlags, protocol.EntityDataFlagRiding)
+		m[protocol.EntityDataKeySeatOffset] = vec64To32(rider.RidingSeat().Add(seatedPlayerOffset))
+	}
+	if mount, ok := e.(interface {
+		Tamed() bool
+		Saddled() bool
+	}); ok {
+		m.SetFlag(protocol.EntityDataKeyFlags, protocol.EntityDataFlagHasCollision)
+		m[protocol.EntityDataKeyControllingSeatIndex] = byte(0)
+		if mount.Tamed() {
+			m.SetFlag(protocol.EntityDataKeyFlags, protocol.EntityDataFlagTamed)
+		}
+		if mount.Saddled() {
+			m.SetFlag(protocol.EntityDataKeyFlags, protocol.EntityDataFlagSaddled)
+			m.SetFlag(protocol.EntityDataKeyFlags, protocol.EntityDataFlagKeyboardControlled)
+		}
+	}
 	if ent, ok := e.(*entity.Ent); ok {
 		s.addSpecificMetadata(ent.Behaviour(), m)
 	}

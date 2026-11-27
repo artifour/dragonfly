@@ -876,6 +876,29 @@ func (w *World) addEntityAt(tx *Tx, handle *EntityHandle, pos mgl64.Vec3) Entity
 	return e
 }
 
+// updateEntityChunk переносит сущность между списками чанков и обновляет показ.
+func (w *World) updateEntityChunk(e Entity, oldPos, pos ChunkPos, c *Column) {
+	handle := e.H()
+	w.entities[handle] = pos
+	c.Entities = append(c.Entities, handle)
+
+	var previous []Viewer
+	if old, ok := w.chunks[oldPos]; ok {
+		old.Entities = sliceutil.DeleteVal(old.Entities, handle)
+		previous = old.viewers
+	}
+	for _, viewer := range previous {
+		if !slices.Contains(c.viewers, viewer) {
+			viewer.HideEntity(e)
+		}
+	}
+	for _, viewer := range c.viewers {
+		if !slices.Contains(previous, viewer) {
+			showEntity(e, viewer)
+		}
+	}
+}
+
 // removeEntity removes an Entity from the World that is currently present in
 // it. Any viewers of the Entity will no longer be able to see it.
 // removeEntity returns the EntityHandle of the Entity. After removing an Entity
@@ -886,6 +909,9 @@ func (w *World) removeEntity(e Entity, tx *Tx) *EntityHandle {
 	if !found {
 		// The entity currently isn't in this world.
 		return nil
+	}
+	if listener, ok := e.(interface{ BeforeWorldRemove() }); ok {
+		listener.BeforeWorldRemove()
 	}
 	w.Handler().HandleEntityDespawn(tx, e)
 
@@ -1440,6 +1466,9 @@ func (w *World) loadChunkAsync(tx *Tx, pos ChunkPos, callback chunkCallback) boo
 // already have its own light calculated.
 func (w *World) addChunk(pos ChunkPos, c *chunk.Column) *Column {
 	column := w.columnFrom(c, pos)
+	if w.conf.ColumnEntities != nil {
+		column.Entities = append(column.Entities, w.conf.ColumnEntities(pos, w.conf.Dim)...)
+	}
 	w.chunks[pos] = column
 	for _, e := range column.Entities {
 		w.entities[e] = pos
@@ -1556,6 +1585,9 @@ func (w *World) columnTo(col *Column, pos ChunkPos) *chunk.Column {
 		Tick:            w.scheduledUpdates.currentTick,
 	}
 	for _, e := range col.Entities {
+		if t, ok := e.t.(interface{ ExternallySaved() bool }); ok && t.ExternallySaved() {
+			continue
+		}
 		data := e.encodeNBT()
 		maps.Copy(data, e.t.EncodeNBT(&e.data))
 		data["identifier"] = e.t.EncodeEntity()
@@ -1587,6 +1619,9 @@ func (w *World) columnFrom(c *chunk.Column, _ ChunkPos) *Column {
 		t, ok := w.conf.Entities.Lookup(eid)
 		if !ok {
 			w.conf.Log.Error("read column: unknown entity type", "ID", e.ID, "type", eid)
+			continue
+		}
+		if external, ok := t.(interface{ ExternallySaved() bool }); ok && external.ExternallySaved() {
 			continue
 		}
 		col.Entities = append(col.Entities, entityFromData(t, e.ID, e.Data))

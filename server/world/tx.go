@@ -275,6 +275,17 @@ func (tx *Tx) AddEntityAt(e *EntityHandle, pos mgl64.Vec3) Entity {
 	return tx.World().addEntityAt(tx, e, pos)
 }
 
+// UpdateEntityChunk сразу обновляет принадлежность сущности, перемещённой
+// сервером, и список наблюдателей нового чанка.
+func (tx *Tx) UpdateEntityChunk(e Entity) {
+	w := tx.World()
+	old, found := w.entities[e.H()]
+	pos := chunkPosFromVec3(e.Position())
+	if found && old != pos {
+		w.updateEntityChunk(e, old, pos, tx.chunk(pos))
+	}
+}
+
 // RemoveEntity removes an Entity from the World that is currently present in
 // it. Any viewers of the Entity will no longer be able to see it.
 // RemoveEntity returns the EntityHandle of the Entity. After removing an Entity

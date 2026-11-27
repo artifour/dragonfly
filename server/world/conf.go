@@ -70,6 +70,8 @@ type Config struct {
 	// Entities is an EntityRegistry with all Entity types registered that may
 	// be added to the World.
 	Entities EntityRegistry
+	// ColumnEntities подставляет сущности внешнего хранилища на владельце мира.
+	ColumnEntities func(ChunkPos, Dimension) []*EntityHandle
 
 	// Blocks is the BlockRegistry used by the World.
 	// If left nil, DefaultBlockRegistry is used. For a non-default registry,

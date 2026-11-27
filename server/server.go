@@ -557,6 +557,7 @@ func (srv *Server) defaultGameData() minecraft.GameData {
 
 		ServerAuthoritativeInventory: true,
 		PlayerMovementSettings: protocol.PlayerMovementSettings{
+			RewindHistorySize:                32,
 			ServerAuthoritativeBlockBreaking: true,
 		},
 		Dimensions: srv.customDimensions,
@@ -648,6 +649,7 @@ func (srv *Server) createWorld(dim world.Dimension, nether, end **world.World) *
 		ChunkUnloadInterval: srv.conf.ChunkUnloadInterval,
 		ChunkLoadWorkers:    srv.conf.ChunkLoadWorkers,
 		Entities:            srv.conf.Entities,
+		ColumnEntities:      srv.conf.ColumnEntities,
 		Blocks:              srv.conf.Blocks,
 		PortalDestination: func(dim world.Dimension) *world.World {
 			switch dim {
