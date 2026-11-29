@@ -393,12 +393,6 @@ func (s *Session) ViewSleepingPlayers(sleeping, total int) {
 
 // ViewParticle ...
 func (s *Session) ViewParticle(pos mgl64.Vec3, p world.Particle) {
-	if sourced, ok := p.(world.EntityParticle); ok {
-		if s.handleHidden(sourced.Source) {
-			return
-		}
-		p = sourced.Particle
-	}
 	switch pa := p.(type) {
 	case particle.DragonEggTeleport:
 		xSign, ySign, zSign := 0, 0, 0

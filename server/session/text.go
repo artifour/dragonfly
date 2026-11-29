@@ -159,15 +159,6 @@ func (s *Session) RemoveBossBar() {
 	})
 }
 
-// SendBossBarProgress updates the fill while preserving the title and color.
-func (s *Session) SendBossBarProgress(progress float64) {
-	s.writePacket(&packet.BossEvent{
-		BossEntityUniqueID: selfEntityRuntimeID,
-		EventType:          packet.BossEventHealthPercentage,
-		HealthPercentage:   float32(progress),
-	})
-}
-
 const tickLength = time.Second / 20
 
 // SetTitleDurations ...

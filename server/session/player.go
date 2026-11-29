@@ -528,34 +528,35 @@ func (s *Session) SendGameMode(c Controllable) {
 // SendAbilities sends the abilities of the Controllable entity of the session to the client.
 func (s *Session) SendAbilities(c Controllable) {
 	mode, abilities := c.GameMode(), uint32(0)
-	if allowsFlying(c) {
+	spirit := isSpirit(c)
+	spectator := mode == world.GameModeSpectator && !spirit
+
+	if mode.AllowsFlying() && !spirit {
 		abilities |= protocol.AbilityMayFly
 		if c.Flying() {
 			abilities |= protocol.AbilityFlying
 		}
 	}
-	if !mode.HasCollision() {
+	if !mode.HasCollision() && !spirit {
 		abilities |= protocol.AbilityNoClip
-		if !flightStateManaged(c) && allowsFlying(c) {
-			defer c.StartFlying()
-		}
+		defer c.StartFlying()
 		// If the client is currently on the ground and turned to spectator mode, it will be unable to sprint during
 		// flight. In order to allow this, we force the client to be flying through a MovePlayer packet.
 		s.ViewEntityTeleport(c, c.Position())
 	}
-	if !mode.AllowsTakingDamage() || isSpirit(c) {
+	if !mode.AllowsTakingDamage() || spirit {
 		abilities |= protocol.AbilityInvulnerable
 	}
-	if mode.CreativeInventory() && !isSpirit(c) {
+	if mode.CreativeInventory() && !spirit {
 		abilities |= protocol.AbilityInstantBuild
 	}
-	if mode.AllowsEditing() && !isSpirit(c) {
+	if mode.AllowsEditing() && !spirit {
 		abilities |= protocol.AbilityBuild | protocol.AbilityMine
 	}
-	if mode.AllowsInteraction() && !isSpirit(c) {
+	if mode.AllowsInteraction() && !spirit {
 		abilities |= protocol.AbilityDoorsAndSwitches | protocol.AbilityOpenContainers | protocol.AbilityAttackPlayers | protocol.AbilityAttackMobs
 	}
-	if mode == world.GameModeSpectator {
+	if spectator {
 		abilities = protocol.AbilityBuild | protocol.AbilityMine | protocol.AbilityDoorsAndSwitches | protocol.AbilityOpenContainers |
 			protocol.AbilityAttackPlayers | protocol.AbilityAttackMobs
 	}
@@ -574,33 +575,10 @@ func (s *Session) SendAbilities(c Controllable) {
 			},
 		},
 	}}
-	if mode == world.GameModeSpectator {
-		layer := spectatorAbilityLayer
-		if flightStateManaged(c) {
-			layer.Values &^= protocol.AbilityMayFly | protocol.AbilityFlying
-			if allowsFlying(c) {
-				layer.Values |= protocol.AbilityMayFly
-				if c.Flying() {
-					layer.Values |= protocol.AbilityFlying
-				}
-			}
-		}
-		pk.AbilityData.Layers = append([]protocol.AbilityLayer{layer}, pk.AbilityData.Layers...)
+	if spectator {
+		pk.AbilityData.Layers = append([]protocol.AbilityLayer{spectatorAbilityLayer}, pk.AbilityData.Layers...)
 	}
 	s.writePacket(pk)
-}
-
-// allowsFlying preserves the default behavior for entities without a flight policy.
-func allowsFlying(c Controllable) bool {
-	if policy, ok := c.(interface{ AllowsFlying() bool }); ok {
-		return policy.AllowsFlying()
-	}
-	return c.GameMode().AllowsFlying()
-}
-
-func flightStateManaged(c Controllable) bool {
-	policy, ok := c.(interface{ FlightStateManaged() bool })
-	return ok && policy.FlightStateManaged()
 }
 
 // spectatorAbilityLayer is the ability layer sent on top of the base layer of a player in spectator mode. It keeps
@@ -745,14 +723,6 @@ func (s *Session) broadcastArmourFunc(tx *world.Tx, c Controllable) inventory.Sl
 		inTransaction := s.inTransaction.Load()
 		if !inTransaction {
 			s.sendItem(after, slot, protocol.WindowIDArmour)
-		}
-		// Changing Swift Sneak affects the client speed multiplier even if the pose stays the same.
-		if slot == 2 {
-			if sn, ok := c.(sneaker); ok && sn.Sneaking() {
-				if setter, ok := c.(interface{ SetSpeed(float64) }); ok {
-					setter.SetSpeed(c.Speed())
-				}
-			}
 		}
 		if before.Comparable(after) && before.Empty() == after.Empty() {
 			// Only send armour if the item type actually changed.
