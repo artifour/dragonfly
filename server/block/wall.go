@@ -77,13 +77,6 @@ func (w Wall) NeighbourUpdateTick(pos, _ cube.Pos, tx *world.Tx) {
 	}
 }
 
-// DeriveState calculates the wall connections and center post without modifying the world.
-func (w Wall) DeriveState(pos cube.Pos, source world.BlockSource) world.Block {
-	w, _ = w.calculateConnections(source, pos)
-	w, _ = w.calculatePost(source, pos)
-	return w
-}
-
 // UseOnBlock ...
 func (w Wall) UseOnBlock(pos cube.Pos, face cube.Face, _ mgl64.Vec3, tx *world.Tx, user item.User, ctx *item.UseContext) (used bool) {
 	pos, _, used = firstReplaceable(tx, pos, face, w)
@@ -133,7 +126,7 @@ func (w Wall) WithConnectionType(direction cube.Direction, connection WallConnec
 
 // calculateConnections calculates the correct connections for the wall at a given position in a world. The updated wall
 // is returned and a bool to determine if any changes were made.
-func (w Wall) calculateConnections(tx world.BlockSource, pos cube.Pos) (Wall, bool) {
+func (w Wall) calculateConnections(tx *world.Tx, pos cube.Pos) (Wall, bool) {
 	var updated bool
 	abovePos := pos.Add(cube.Pos{0, 1, 0})
 	above := tx.Block(abovePos)
@@ -146,7 +139,7 @@ func (w Wall) calculateConnections(tx world.BlockSource, pos cube.Pos) (Wall, bo
 		if !connected {
 			if _, ok := tx.Block(sidePos).(Wall); ok {
 				connected = true
-			} else if gate, ok := side.Model().(model.FenceGate); ok {
+			} else if gate, ok := tx.Block(sidePos).(WoodFenceGate); ok {
 				connected = gate.Facing.Face().Axis() != face.Axis()
 			} else if _, ok := tx.Block(sidePos).Model().(model.Thin); ok {
 				connected = true
@@ -191,7 +184,7 @@ func (w Wall) calculateConnections(tx world.BlockSource, pos cube.Pos) (Wall, bo
 
 // calculatePost calculates the correct post bit for the wall at a given position in a world. The updated wall is
 // returned and a bool to determine if any changes were made.
-func (w Wall) calculatePost(tx world.BlockSource, pos cube.Pos) (Wall, bool) {
+func (w Wall) calculatePost(tx *world.Tx, pos cube.Pos) (Wall, bool) {
 	var updated bool
 	abovePos := pos.Add(cube.Pos{0, 1, 0})
 	above := tx.Block(abovePos)
