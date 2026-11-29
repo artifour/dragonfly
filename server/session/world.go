@@ -122,6 +122,7 @@ func (s *Session) ViewEntity(e world.Entity) {
 		} else {
 			s.ViewSkin(e)
 		}
+		s.refreshRideLink(e)
 		return
 	case *entity.Ent:
 		switch e.H().Type() {
@@ -150,7 +151,19 @@ func (s *Session) ViewEntity(e world.Entity) {
 		vel = v.Velocity()
 	}
 
+	var attributes []protocol.AttributeValue
+	if living, ok := e.(interface {
+		Health() float64
+		MaxHealth() float64
+	}); ok {
+		attributes = append(attributes, protocol.AttributeValue{
+			Name:  "minecraft:health",
+			Value: float32(living.Health()),
+			Max:   float32(living.MaxHealth()),
+		})
+	}
 	s.writePacket(&packet.AddActor{
+		Attributes:      attributes,
 		EntityUniqueID:  int64(runtimeID),
 		EntityRuntimeID: runtimeID,
 		EntityType:      id,
@@ -162,6 +175,7 @@ func (s *Session) ViewEntity(e world.Entity) {
 		HeadYaw:         float32(yaw),
 		BodyYaw:         float32(yaw),
 	})
+	s.refreshRideLink(e)
 }
 
 // ViewEntityGameMode ...
@@ -206,6 +220,16 @@ func (s *Session) HideEntity(e world.Entity) {
 func (s *Session) ViewEntityMovement(e world.Entity, pos mgl64.Vec3, rot cube.Rotation, onGround bool) {
 	if s.entityHidden(e) {
 		return
+	}
+	if rider, ok := e.(interface{ Vehicle() *world.EntityHandle }); ok && rider.Vehicle() != nil {
+		// The ride link positions the rider on the client.
+		return
+	}
+	if vehicle, ok := e.(interface{ Rider() *world.EntityHandle }); ok {
+		if rider := vehicle.Rider(); rider != nil {
+			s.viewVehicleMovement(e, rider, pos, rot, onGround)
+			return
+		}
 	}
 	id := s.entityRuntimeID(e)
 	if id == selfEntityRuntimeID && s.moving {

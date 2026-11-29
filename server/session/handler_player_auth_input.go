@@ -18,6 +18,23 @@ type PlayerAuthInputHandler struct{}
 // Handle ...
 func (h PlayerAuthInputHandler) Handle(p packet.Packet, s *Session, tx *world.Tx, c Controllable) error {
 	pk := p.(*packet.PlayerAuthInput)
+	if rider, ok := c.(interface {
+		Vehicle() *world.EntityHandle
+		VehicleInput(mgl64.Vec2, cube.Rotation, bool) bool
+	}); ok && !isSpirit(c) {
+		direction := pk.MoveVector
+		if direction == (mgl32.Vec2{}) {
+			direction = pk.RawMoveVector
+		}
+		move := mgl64.Vec2{float64(direction[0]), float64(direction[1])}
+		view := cube.Rotation{float64(pk.Yaw), float64(pk.Pitch)}
+		leave := pk.InputData.Load(packet.InputFlagStartSneaking) ||
+			pk.InputData.Load(packet.InputFlagSneakPressedRaw)
+		if rider.VehicleInput(move, view, leave) {
+			s.recordVehiclePrediction(rider.Vehicle(), pk)
+			return h.handleInventory(pk, s, tx, c)
+		}
+	}
 	if err := h.handleMovement(pk, s, c); err != nil {
 		return err
 	}
@@ -95,6 +112,10 @@ func (h PlayerAuthInputHandler) handleActions(pk *packet.PlayerAuthInput, s *Ses
 	}
 	h.handleInputFlags(pk.InputData, s, c)
 
+	return h.handleInventory(pk, s, tx, c)
+}
+
+func (h PlayerAuthInputHandler) handleInventory(pk *packet.PlayerAuthInput, s *Session, tx *world.Tx, c Controllable) error {
 	if pk.InputData.Load(packet.InputFlagPerformItemStackRequest) {
 		request, ok := pk.ItemStackRequest.Value()
 		if !ok {
