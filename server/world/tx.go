@@ -242,7 +242,13 @@ func (tx *Tx) Thundering() bool {
 // AddParticle spawns a Particle at a given position in the World. Viewers that
 // are viewing the chunk will be shown the particle.
 func (tx *Tx) AddParticle(pos mgl64.Vec3, p Particle) {
-	tx.World().addParticle(pos, p)
+	tx.World().addParticle(pos, p, nil)
+}
+
+// AddEntityParticle spawns a particle with an entity as its source. Viewers
+// that support entity particles can use the source to decide whether to show it.
+func (tx *Tx) AddEntityParticle(source Entity, pos mgl64.Vec3, p Particle) {
+	tx.World().addParticle(pos, p, source.H())
 }
 
 // PlayEntityAnimation plays an animation on an entity in the World. The animation is played for all viewers

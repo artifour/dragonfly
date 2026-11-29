@@ -415,6 +415,14 @@ func (s *Session) ViewSleepingPlayers(sleeping, total int) {
 	})
 }
 
+// ViewEntityParticle shows a particle if its source entity is visible to the session.
+func (s *Session) ViewEntityParticle(source *world.EntityHandle, pos mgl64.Vec3, p world.Particle) {
+	if s.handleHidden(source) {
+		return
+	}
+	s.ViewParticle(pos, p)
+}
+
 // ViewParticle ...
 func (s *Session) ViewParticle(pos mgl64.Vec3, p world.Particle) {
 	switch pa := p.(type) {

@@ -62,6 +62,8 @@ type playerData struct {
 	sneaking, sprinting, swimming, gliding, crawling, flying,
 	invisible, immobile, onGround, usingItem bool
 
+	sneakPressed bool
+
 	sleeping bool
 	sleepPos cube.Pos
 
@@ -319,6 +321,22 @@ func (p *Player) SendBossBar(bar bossbar.BossBar) {
 	p.session().SendBossBar(bar.Text(), bar.Colour().Uint8(), bar.HealthPercentage())
 }
 
+// SendAnimation sends an animation only to the player's own client.
+func (p *Player) SendAnimation(animation world.EntityAnimation) {
+	// Send the current pose first so the client does not play the animation
+	// before it has cleared the previous sneaking pose.
+	p.session().ViewEntityState(p)
+	p.session().ViewEntityAnimation(p, animation)
+}
+
+// SendBossBarProgress updates the fill of the visible boss bar without recreating it.
+func (p *Player) SendBossBarProgress(progress float64) {
+	if progress < 0 || progress > 1 {
+		panic("boss bar: progress must be between 0.0 and 1.0")
+	}
+	p.session().SendBossBarProgress(progress)
+}
+
 // RemoveBossBar removes any boss bar currently active on the player's screen. If no boss bar is currently
 // present, nothing happens.
 func (p *Player) RemoveBossBar() {
@@ -477,7 +495,22 @@ func (p *Player) ScoreTag() string {
 // obtain.
 func (p *Player) SetSpeed(speed float64) {
 	p.speed = speed
-	p.session().SendSpeed(speed)
+
+	swiftSneakLevel := 0
+	if p.sneaking {
+		if swift, ok := p.Armour().Leggings().Enchantment(enchantment.SwiftSneak); ok {
+			swiftSneakLevel = swift.Level()
+		}
+	}
+	clientSpeed := speed * p.session().ClientMovementSpeedFactor(
+		p.H(),
+		swiftSneakLevel,
+		p.sneaking,
+		p.sneakPressed && p.InputLocked(input.Sneak()),
+		p.sprinting,
+	)
+
+	p.session().SendSpeed(clientSpeed)
 }
 
 // Speed returns the speed of the player, returning a value that indicates the blocks/tick speed. The default
@@ -1167,12 +1200,40 @@ func (p *Player) StartSneaking() {
 		p.StopSprinting()
 	}
 	p.sneaking = true
+	p.SetSpeed(p.speed)
 	p.updateState()
 }
 
 // Sneaking checks if the player is currently sneaking.
 func (p *Player) Sneaking() bool {
 	return p.sneaking
+}
+
+// SneakPressed reports whether the sneak button is held, regardless of the player pose.
+func (p *Player) SneakPressed() bool {
+	return p.sneakPressed
+}
+
+// UpdateSneakInput handles raw client input in the world transaction.
+// A quick tap between packets is reported as two consecutive transitions.
+func (p *Player) UpdateSneakInput(pressed, released, down bool) {
+	if pressed && released {
+		p.setSneakInput(!down)
+	}
+	p.setSneakInput(down)
+}
+
+func (p *Player) setSneakInput(down bool) {
+	if p.sneakPressed == down {
+		return
+	}
+	p.sneakPressed = down
+	p.SetSpeed(p.Speed())
+	if handler, ok := p.Handler().(interface {
+		HandleSneakInput(*Player, bool)
+	}); ok {
+		handler.HandleSneakInput(p, down)
+	}
 }
 
 // StopSneaking makes a player stop sneaking if it currently is. If the player is not sneaking, StopSneaking
@@ -1186,6 +1247,7 @@ func (p *Player) StopSneaking() {
 		return
 	}
 	p.sneaking = false
+	p.SetSpeed(p.speed)
 	p.updateState()
 }
 
@@ -2121,7 +2183,7 @@ func (p *Player) ContinueBreaking(face cube.Face) {
 	}
 	pos := p.breakingPos
 	b := p.tx.Block(pos)
-	p.tx.AddParticle(pos.Vec3(), particle.PunchBlock{Block: b, Face: face})
+	p.tx.AddEntityParticle(p, pos.Vec3(), particle.PunchBlock{Block: b, Face: face})
 
 	if p.breakCounter++; p.breakCounter%5 == 0 {
 		p.SwingArm()
@@ -2253,7 +2315,7 @@ func (p *Player) BreakBlock(pos cube.Pos) {
 
 	p.SwingArm()
 	p.tx.SetBlock(pos, nil, nil)
-	p.tx.AddParticle(pos.Vec3Centre(), particle.BlockBreak{Block: b})
+	p.tx.AddEntityParticle(p, pos.Vec3Centre(), particle.BlockBreak{Block: b})
 
 	if breakable, ok := b.(block.Breakable); ok {
 		info := breakable.BreakInfo()
@@ -2413,6 +2475,7 @@ func (p *Player) Move(deltaPos mgl64.Vec3, deltaYaw, deltaPitch float64) {
 
 	p.data.Pos = res
 	p.data.Rot = resRot
+	p.notifyMoveAccepted(pos)
 	if deltaPos.Len() <= 3 {
 		// Only update velocity if the player is not moving too fast to prevent potential OOMs.
 		p.data.Vel = deltaPos
@@ -2466,9 +2529,22 @@ func (p *Player) Displace(deltaPos mgl64.Vec3) {
 		v.ViewEntityDisplacement(p, res, p.Rotation(), p.OnGround())
 	}
 	p.data.Pos, p.data.Vel = res, velocity
+	p.notifyMoveAccepted(pos)
 	p.checkBlockCollisions(deltaPos)
 	p.onGround = p.checkOnGround(deltaPos)
 	p.updateFallState(deltaPos[1])
+}
+
+// notifyMoveAccepted reports movement after the server has applied it.
+func (p *Player) notifyMoveAccepted(from mgl64.Vec3) {
+	if from == p.Position() {
+		return
+	}
+	if handler, ok := p.Handler().(interface {
+		HandleMoveAccepted(*Player, mgl64.Vec3)
+	}); ok {
+		handler.HandleMoveAccepted(p, from)
+	}
 }
 
 // Position returns the current position of the player. It may be changed as the player moves or is moved
