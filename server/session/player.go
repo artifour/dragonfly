@@ -381,6 +381,26 @@ func (s *Session) Disconnect(message string) {
 	}
 }
 
+// ClientMovementSpeedFactor reads the connection's optional client speed policy.
+func (s *Session) ClientMovementSpeedFactor(
+	handle *world.EntityHandle,
+	swiftSneakLevel int,
+	sneaking, lockedSneakPressed, sprinting bool,
+) float64 {
+	if policy, ok := s.conn.(interface {
+		ClientMovementSpeedFactor(*world.EntityHandle, int, bool, bool, bool) float64
+	}); ok {
+		return policy.ClientMovementSpeedFactor(
+			handle,
+			swiftSneakLevel,
+			sneaking,
+			lockedSneakPressed,
+			sprinting,
+		)
+	}
+	return 1
+}
+
 // SendSpeed sends the speed of the player in an UpdateAttributes packet, so that it is updated client-side.
 func (s *Session) SendSpeed(speed float64) {
 	s.writePacket(&packet.UpdateAttributes{
@@ -723,6 +743,14 @@ func (s *Session) broadcastArmourFunc(tx *world.Tx, c Controllable) inventory.Sl
 		inTransaction := s.inTransaction.Load()
 		if !inTransaction {
 			s.sendItem(after, slot, protocol.WindowIDArmour)
+		}
+		// Changing Swift Sneak affects the client speed multiplier even if the pose stays the same.
+		if slot == 2 {
+			if sn, ok := c.(sneaker); ok && sn.Sneaking() {
+				if setter, ok := c.(interface{ SetSpeed(float64) }); ok {
+					setter.SetSpeed(c.Speed())
+				}
+			}
 		}
 		if before.Comparable(after) && before.Empty() == after.Empty() {
 			// Only send armour if the item type actually changed.

@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/df-mc/dragonfly/server/block/cube"
+	"github.com/df-mc/dragonfly/server/player/input"
 	"github.com/df-mc/dragonfly/server/world"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
@@ -122,7 +123,18 @@ func (h PlayerAuthInputHandler) handleInputFlags(flags protocol.InputFlags, s *S
 	if flags.Load(packet.InputFlagStopSprinting) {
 		c.StopSprinting()
 	}
-	if sneaking := flags.Load(packet.InputFlagSneaking); sneaking != c.Sneaking() {
+	if receiver, ok := c.(interface {
+		UpdateSneakInput(bool, bool, bool)
+	}); ok {
+		receiver.UpdateSneakInput(
+			flags.Load(packet.InputFlagSneakPressedRaw),
+			flags.Load(packet.InputFlagSneakReleasedRaw),
+			flags.Load(packet.InputFlagSneakCurrentRaw),
+		)
+	}
+
+	sneaking := flags.Load(packet.InputFlagSneaking) && !s.InputLocked(input.Sneak())
+	if sneaking != c.Sneaking() {
 		if sneaking {
 			c.StartSneaking()
 		} else {
