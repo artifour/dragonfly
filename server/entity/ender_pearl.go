@@ -40,7 +40,7 @@ func teleport(e *Ent, tx *world.Tx, target trace.Result) {
 	}
 	owner, _ := behaviour.Owner().Entity(tx)
 	if user, ok := owner.(teleporter); ok {
-		tx.PlaySound(user.Position(), sound.Teleport{})
+		tx.PlayEntitySound(user, user.Position(), sound.Teleport{})
 		user.Teleport(target.Position())
 		user.Hurt(5, FallDamageSource{})
 	}

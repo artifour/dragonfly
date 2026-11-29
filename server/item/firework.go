@@ -28,7 +28,7 @@ func (f Firework) Use(tx *world.Tx, user User, ctx *UseContext) bool {
 
 	pos := user.Position()
 
-	tx.PlaySound(pos, sound.FireworkLaunch{})
+	tx.PlayEntitySound(user, pos, sound.FireworkLaunch{})
 	create := tx.World().EntityRegistry().Config().Firework
 	opts := world.EntitySpawnOpts{Position: pos, Rotation: user.Rotation()}
 	tx.AddEntity(create(opts, f, user, 1.15, 0.04, true))
