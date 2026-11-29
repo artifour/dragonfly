@@ -494,17 +494,17 @@ func (p *Player) ScoreTag() string {
 func (p *Player) SetSpeed(speed float64) {
 	p.speed = speed
 
-	clientMultiplier := 1.0
+	swiftSneakLevel := 0
 	if p.sneaking {
-		clientMultiplier = 0.3
 		if swift, ok := p.Armour().Leggings().Enchantment(enchantment.SwiftSneak); ok {
-			clientMultiplier = min(1, clientMultiplier+0.15*float64(swift.Level()))
+			swiftSneakLevel = swift.Level()
 		}
 	}
-	clientSpeed := speed * p.session().MovementSpeedFactor(
+	clientSpeed := speed * p.session().ClientMovementSpeedFactor(
 		p.H(),
-		clientMultiplier,
-		p.sneaking || (p.sneakPressed && p.InputLocked(input.Sneak())),
+		swiftSneakLevel,
+		p.sneaking,
+		p.sneakPressed && p.InputLocked(input.Sneak()),
 		p.sprinting,
 	)
 

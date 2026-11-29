@@ -381,6 +381,26 @@ func (s *Session) Disconnect(message string) {
 	}
 }
 
+// ClientMovementSpeedFactor reads the connection's optional client speed policy.
+func (s *Session) ClientMovementSpeedFactor(
+	handle *world.EntityHandle,
+	swiftSneakLevel int,
+	sneaking, lockedSneakPressed, sprinting bool,
+) float64 {
+	if policy, ok := s.conn.(interface {
+		ClientMovementSpeedFactor(*world.EntityHandle, int, bool, bool, bool) float64
+	}); ok {
+		return policy.ClientMovementSpeedFactor(
+			handle,
+			swiftSneakLevel,
+			sneaking,
+			lockedSneakPressed,
+			sprinting,
+		)
+	}
+	return 1
+}
+
 // SendSpeed sends the speed of the player in an UpdateAttributes packet, so that it is updated client-side.
 func (s *Session) SendSpeed(speed float64) {
 	s.writePacket(&packet.UpdateAttributes{
