@@ -106,6 +106,21 @@ func (s *Session) runtimeHidden(id uint64) bool {
 	return s.handleHidden(handle)
 }
 
+// MovementSpeedFactor applies the current movement policy without changing the base speed.
+func (s *Session) MovementSpeedFactor(
+	handle *world.EntityHandle,
+	clientMultiplier float64,
+	crouching bool,
+	sprinting bool,
+) float64 {
+	if policy, ok := s.conn.(interface {
+		MovementSpeedFactor(*world.EntityHandle, float64, bool, bool) float64
+	}); ok {
+		return policy.MovementSpeedFactor(handle, clientMultiplier, crouching, sprinting)
+	}
+	return 1
+}
+
 // RefreshEntityVisibility runs in the world transaction immediately after the policy changes.
 // All sessions receive the player list update. Only viewers of the current chunk receive the entity.
 func RefreshEntityVisibility(tx *world.Tx, e world.Entity) {

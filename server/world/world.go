@@ -828,9 +828,17 @@ func (tx *Tx) temperature(pos cube.Pos) float64 {
 
 // addParticle spawns a Particle at a given position in the World. Viewers that
 // are viewing the chunk will be shown the particle.
-func (w *World) addParticle(pos mgl64.Vec3, p Particle) {
+func (w *World) addParticle(pos mgl64.Vec3, p Particle, source *EntityHandle) {
 	p.Spawn(w, pos)
 	for _, viewer := range w.viewersOf(pos) {
+		if source != nil {
+			if entityViewer, ok := viewer.(interface {
+				ViewEntityParticle(*EntityHandle, mgl64.Vec3, Particle)
+			}); ok {
+				entityViewer.ViewEntityParticle(source, pos, p)
+				continue
+			}
+		}
 		viewer.ViewParticle(pos, p)
 	}
 }

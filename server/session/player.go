@@ -724,6 +724,14 @@ func (s *Session) broadcastArmourFunc(tx *world.Tx, c Controllable) inventory.Sl
 		if !inTransaction {
 			s.sendItem(after, slot, protocol.WindowIDArmour)
 		}
+		// Changing Swift Sneak affects the client speed multiplier even if the pose stays the same.
+		if slot == 2 {
+			if sn, ok := c.(sneaker); ok && sn.Sneaking() {
+				if setter, ok := c.(interface{ SetSpeed(float64) }); ok {
+					setter.SetSpeed(c.Speed())
+				}
+			}
+		}
 		if before.Comparable(after) && before.Empty() == after.Empty() {
 			// Only send armour if the item type actually changed.
 			return
