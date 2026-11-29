@@ -225,6 +225,11 @@ func (t ticker) tickEntities(tx *Tx, tick int64) {
 		if tx.World().conf.Synchronous || len(c.viewers) > 0 {
 			if te, ok := e.(TickerEntity); ok {
 				te.Tick(tx, tick)
+				current, exists := tx.World().entities[handle]
+				next := chunkPosFromVec3(handle.data.Pos)
+				if column, loaded := tx.World().chunks[next]; exists && loaded && current != next {
+					tx.World().updateEntityChunk(e, current, next, column)
+				}
 			}
 		}
 	}

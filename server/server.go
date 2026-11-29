@@ -649,7 +649,6 @@ func (srv *Server) createWorld(dim world.Dimension, nether, end **world.World) *
 		ChunkUnloadInterval: srv.conf.ChunkUnloadInterval,
 		ChunkLoadWorkers:    srv.conf.ChunkLoadWorkers,
 		Entities:            srv.conf.Entities,
-		ColumnEntities:      srv.conf.ColumnEntities,
 		Blocks:              srv.conf.Blocks,
 		PortalDestination: func(dim world.Dimension) *world.World {
 			switch dim {

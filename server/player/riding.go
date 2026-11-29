@@ -50,11 +50,7 @@ func (p *Player) publishRide(vehicle world.Entity, mounted bool) {
 }
 
 func (p *Player) UpdateVehiclePosition(vehicle world.Entity, pos, velocity mgl64.Vec3, onGround bool) {
-	previous := p.Position()
 	p.setVehiclePosition(pos)
-	if previous != pos {
-		p.tx.UpdateEntityChunk(p)
-	}
 	p.session().CorrectVehiclePrediction(vehicle, velocity, onGround)
 }
 
