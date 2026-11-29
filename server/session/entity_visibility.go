@@ -10,8 +10,8 @@ import (
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
-// handleHidden учитывает серверную политику до любого первого показа.
-// Политика соединения должна быть безопасна для одновременного чтения.
+// handleHidden applies the server visibility policy before an entity is first shown.
+// The connection policy must be safe for concurrent reads.
 func (s *Session) handleHidden(handle *world.EntityHandle) bool {
 	if handle == nil || handle == s.ent {
 		return false
@@ -35,7 +35,7 @@ func (s *Session) handleSpirit(handle *world.EntityHandle) bool {
 	return ok && policy.EntitySpirit(handle)
 }
 
-// RefreshSpiritObserver обновляет духов в списке и в загруженных чанках наблюдателя.
+// RefreshSpiritObserver updates spirits in the observer's player list and loaded chunks.
 func RefreshSpiritObserver(tx *world.Tx, observer world.Entity) {
 	s, ok := sessions.Lookup(observer.H().UUID())
 	if !ok || s.ent != observer.H() {
@@ -106,7 +106,7 @@ func (s *Session) runtimeHidden(id uint64) bool {
 	return s.handleHidden(handle)
 }
 
-// MovementSpeedFactor применяет политику режима, не изменяя базовую скорость.
+// MovementSpeedFactor applies the current movement policy without changing the base speed.
 func (s *Session) MovementSpeedFactor(
 	handle *world.EntityHandle,
 	clientMultiplier float64,
@@ -121,8 +121,8 @@ func (s *Session) MovementSpeedFactor(
 	return 1
 }
 
-// RefreshEntityVisibility вызывается на владельце мира сразу после смены политики.
-// Список игроков обновляется всем, тело сущности — только зрителям текущего чанка.
+// RefreshEntityVisibility runs in the world transaction immediately after the policy changes.
+// All sessions receive the player list update. Only viewers of the current chunk receive the entity.
 func RefreshEntityVisibility(tx *world.Tx, e world.Entity) {
 	sessions.mu.Lock()
 	observers := slices.Clone(sessions.s)
@@ -147,7 +147,7 @@ func RefreshEntityVisibility(tx *world.Tx, e world.Entity) {
 			continue
 		}
 
-		// При подключении во время Hidden runtime ID ещё может отсутствовать.
+		// The runtime ID may be missing if the player connected while hidden.
 		if c, ok := e.(Controllable); ok {
 			if source, connected := sessions.Lookup(c.UUID()); connected {
 				observer.entityMutex.Lock()
@@ -181,7 +181,7 @@ func RefreshEntityVisibility(tx *world.Tx, e world.Entity) {
 		}
 	}
 
-	// Уже отправленная ссылка также должна исчезнуть из клиентских метаданных.
+	// Remove references that have already been sent in client metadata.
 	for related := range tx.Entities() {
 		var value any = related
 		if ent, ok := related.(*entity.Ent); ok {
@@ -199,8 +199,8 @@ func RefreshEntityVisibility(tx *world.Tx, e world.Entity) {
 	}
 }
 
-// visibilityPacket защищает общую очередь, в том числе ссылки из чужих пакетов.
-// Пакеты удаления пропускаются: они завершают предыдущий показ.
+// visibilityPacket filters the shared packet queue, including entity references in other packets.
+// Removal packets are allowed so previously shown entities can disappear.
 func (s *Session) visibilityPacket(pk packet.Packet) packet.Packet {
 	var ids []uint64
 	switch p := pk.(type) {

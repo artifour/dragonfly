@@ -136,7 +136,7 @@ func (i *ItemBehaviour) checkNearby(e *Ent, tx *world.Tx) {
 			continue
 		}
 		if collector, ok := other.(Collector); ok {
-			// Дух или игрок с полным инвентарём пропускает предмет к следующему игроку.
+			// If a spirit or a player with a full inventory cannot collect the item, try the next player.
 			if i.collect(e, collector, tx) {
 				return
 			}

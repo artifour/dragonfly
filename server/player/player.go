@@ -319,15 +319,15 @@ func (p *Player) SendBossBar(bar bossbar.BossBar) {
 	p.session().SendBossBar(bar.Text(), bar.Colour().Uint8(), bar.HealthPercentage())
 }
 
-// SendAnimation отправляет анимацию только собственному клиенту игрока.
+// SendAnimation sends an animation only to the player's own client.
 func (p *Player) SendAnimation(animation world.EntityAnimation) {
-	// Клиент должен сначала получить актуальную позу, чтобы не наложить
-	// визуальную анимацию на ещё не снятое физическое приседание.
+	// Send the current pose first so the client does not play the animation
+	// before it has cleared the previous sneaking pose.
 	p.session().ViewEntityState(p)
 	p.session().ViewEntityAnimation(p, animation)
 }
 
-// SendBossBarProgress обновляет заполнение уже показанной полосы без её пересоздания.
+// SendBossBarProgress updates the fill of the visible boss bar without recreating it.
 func (p *Player) SendBossBarProgress(progress float64) {
 	if progress < 0 || progress > 1 {
 		panic("boss bar: progress must be between 0.0 and 1.0")
@@ -958,7 +958,7 @@ func (p *Player) kill(src world.DamageSource) {
 	if p.Spirit() {
 		p.MoveItemsToInventory()
 		p.session().CloseDeathInterfaces(p.tx)
-		// При мгновенном возрождении клиент подтверждает готовность пакетом Respawn.
+		// During an immediate respawn, the client signals readiness with a Respawn packet.
 		p.session().SendSearchingRespawn(pos, p)
 		return
 	}
@@ -1202,13 +1202,13 @@ func (p *Player) Sneaking() bool {
 	return p.sneaking
 }
 
-// SneakPressed возвращает состояние кнопки приседания независимо от физической позы.
+// SneakPressed reports whether the sneak button is held, regardless of the player pose.
 func (p *Player) SneakPressed() bool {
 	return p.sneakPressed
 }
 
-// UpdateSneakInput принимает прямой ввод клиента на владельце мира.
-// Короткое нажатие между пакетами передаётся двумя последовательными переходами.
+// UpdateSneakInput handles raw client input in the world transaction.
+// A quick tap between packets is reported as two consecutive transitions.
 func (p *Player) UpdateSneakInput(pressed, released, down bool) {
 	if pressed && released {
 		p.setSneakInput(!down)
@@ -1335,7 +1335,7 @@ func (p *Player) StopGliding() {
 	p.updateState()
 }
 
-// AllowsFlying использует политику текущего обработчика, если она задана.
+// AllowsFlying uses the current handler policy when one is provided.
 func (p *Player) AllowsFlying() bool {
 	if policy, ok := p.Handler().(interface{ AllowsFlying() bool }); ok {
 		return policy.AllowsFlying()
@@ -1343,13 +1343,13 @@ func (p *Player) AllowsFlying() bool {
 	return p.GameMode().AllowsFlying()
 }
 
-// FlightStateManaged отключает автоматические переходы режима игры при внешней политике.
+// FlightStateManaged reports whether a handler policy controls automatic flight changes.
 func (p *Player) FlightStateManaged() bool {
 	_, managed := p.Handler().(interface{ AllowsFlying() bool })
 	return managed
 }
 
-// RefreshFlight согласует режим и клиентские возможности после смены разрешения.
+// RefreshFlight updates the flight state and client abilities after a permission change.
 func (p *Player) RefreshFlight() {
 	if !p.AllowsFlying() && p.Flying() {
 		p.StopFlying()
@@ -1358,7 +1358,7 @@ func (p *Player) RefreshFlight() {
 	p.session().SendAbilities(p)
 }
 
-// StartFlying начинает полёт только после актуальной серверной проверки.
+// StartFlying starts flight after checking the current server-side permission.
 func (p *Player) StartFlying() {
 	if p.Dead() || !p.AllowsFlying() || p.Flying() {
 		return
@@ -2550,7 +2550,7 @@ func (p *Player) Displace(deltaPos mgl64.Vec3) {
 	p.updateFallState(deltaPos[1])
 }
 
-// notifyMoveAccepted отделяет принятое перемещение от предложенного ввода.
+// notifyMoveAccepted reports movement after the server has applied it.
 func (p *Player) notifyMoveAccepted(from mgl64.Vec3) {
 	if from == p.Position() {
 		return

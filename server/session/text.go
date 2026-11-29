@@ -159,7 +159,7 @@ func (s *Session) RemoveBossBar() {
 	})
 }
 
-// SendBossBarProgress обновляет только заполнение, сохраняя заголовок и цвет.
+// SendBossBarProgress updates the fill while preserving the title and color.
 func (s *Session) SendBossBarProgress(progress float64) {
 	s.writePacket(&packet.BossEvent{
 		BossEntityUniqueID: selfEntityRuntimeID,

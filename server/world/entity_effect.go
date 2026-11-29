@@ -2,7 +2,7 @@ package world
 
 import "github.com/go-gl/mathgl/mgl64"
 
-// EntityParticle сохраняет источник частицы без подавления соседних эффектов мира.
+// EntityParticle stores the source of a particle so nearby world effects can be handled independently.
 type EntityParticle struct {
 	Particle
 	Source *EntityHandle

@@ -9,7 +9,7 @@ import (
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
-// BroadcastSpiritChat доставляет реплику без обращения к миру получателя.
+// BroadcastSpiritChat delivers a message without accessing the recipient's world.
 func BroadcastSpiritChat(message, muffled string) {
 	sessions.mu.Lock()
 	recipients := slices.Clone(sessions.s)
@@ -29,7 +29,7 @@ func isSpirit(c Controllable) bool {
 	return ok && spirit.Spirit()
 }
 
-// allowSpiritPacket оставляет движение, сетевое обслуживание, чат и ответы на формы.
+// allowSpiritPacket allows movement, connection maintenance, chat, and form responses.
 func (s *Session) allowSpiritPacket(pk packet.Packet, tx *world.Tx, c Controllable) bool {
 	switch p := pk.(type) {
 	case *packet.ClientCacheBlobStatus, *packet.CommandRequest, *packet.ContainerClose,
@@ -51,7 +51,7 @@ func (s *Session) allowSpiritPacket(pk packet.Packet, tx *world.Tx, c Controllab
 	return false
 }
 
-// CloseDeathInterfaces закрывает контейнер и форму после перемещения временных предметов в дроп.
+// CloseDeathInterfaces closes the container and form after temporary items have been dropped.
 func (s *Session) CloseDeathInterfaces(tx *world.Tx) {
 	if s == Nop {
 		return
@@ -65,7 +65,7 @@ func (s *Session) CloseDeathInterfaces(tx *world.Tx) {
 	s.CloseForm()
 }
 
-// SendSpiritGrayscale отправляет переопределения для всех биомов, включая границы смешивания.
+// SendSpiritGrayscale sends overrides for all biomes, including blends at their boundaries.
 func (s *Session) SendSpiritGrayscale(enabled bool) {
 	if s == Nop {
 		return
@@ -84,7 +84,7 @@ func (s *Session) SendSpiritGrayscale(enabled bool) {
 			if enabled {
 				override.Vec3Value = protocol.Option(mgl32.Vec3{})
 			}
-			// Пакет получает только эта сессия, поэтому идентификатор игрока не требуется.
+			// Only this session receives the packet, so a player ID is unnecessary.
 			s.writePacket(override)
 		}
 	}

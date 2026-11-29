@@ -590,7 +590,7 @@ func (s *Session) SendAbilities(c Controllable) {
 	s.writePacket(pk)
 }
 
-// allowsFlying сохраняет стандартное поведение для сущностей без своей политики.
+// allowsFlying preserves the default behavior for entities without a flight policy.
 func allowsFlying(c Controllable) bool {
 	if policy, ok := c.(interface{ AllowsFlying() bool }); ok {
 		return policy.AllowsFlying()
@@ -746,7 +746,7 @@ func (s *Session) broadcastArmourFunc(tx *world.Tx, c Controllable) inventory.Sl
 		if !inTransaction {
 			s.sendItem(after, slot, protocol.WindowIDArmour)
 		}
-		// Смена Swift Sneak меняет клиентский множитель даже без смены позы.
+		// Changing Swift Sneak affects the client speed multiplier even if the pose stays the same.
 		if slot == 2 {
 			if sn, ok := c.(sneaker); ok && sn.Sneaking() {
 				if setter, ok := c.(interface{ SetSpeed(float64) }); ok {
