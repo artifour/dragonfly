@@ -77,7 +77,7 @@ func (w Wall) NeighbourUpdateTick(pos, _ cube.Pos, tx *world.Tx) {
 	}
 }
 
-// DeriveState вычисляет соединения и столбик без изменения мира.
+// DeriveState calculates the wall connections and center post without modifying the world.
 func (w Wall) DeriveState(pos cube.Pos, source world.BlockSource) world.Block {
 	w, _ = w.calculateConnections(source, pos)
 	w, _ = w.calculatePost(source, pos)

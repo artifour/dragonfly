@@ -7,10 +7,12 @@ import (
 
 // Properties represents the different properties that can be applied to a block or a permutation.
 type Properties struct {
-	// CollisionBox represents the bounding box of the block that the player can collide with. This cannot exceed the
-	// position of the current block in the world, otherwise it will be cut off at the edge.
+	// CollisionBox specifies a single collision box in block-local coordinates.
 	CollisionBox cube.BBox
-	// CollisionBoxes задаёт отдельные объёмы вместо CollisionBox; пустой список отключает коллизии.
+	// CollisionBoxes specifies multiple client-side collision boxes in block-local coordinates.
+	// A nil slice falls back to CollisionBox. An empty slice disables client-side collision.
+	//
+	// See https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/examples/blockcomponents/minecraftblock_collision_box#using-custom-boxes.
 	CollisionBoxes []cube.BBox
 	// Cube determines whether the block should inherit the default cube geometry. This will only be considered if the
 	// Geometry field is empty.
