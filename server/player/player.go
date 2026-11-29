@@ -56,7 +56,6 @@ type playerData struct {
 	inv, offHand, enderChest, ui *inventory.Inventory
 	armour                       *inventory.Armour
 	heldSlot                     *uint32
-	inventoryRevision            uuid.UUID
 	vehicle                      *world.EntityHandle
 	seat                         mgl64.Vec3
 
@@ -3488,7 +3487,6 @@ func (p *Player) Data() Config {
 		EnchantmentSeed:     p.enchantSeed,
 		Experience:          p.experience.Experience(),
 		HeldSlot:            int(*p.heldSlot),
-		InventoryRevision:   p.inventoryRevision,
 		Inventory:           p.inv,
 		OffHand:             p.offHand,
 		Armour:              p.armour,
@@ -3497,11 +3495,6 @@ func (p *Player) Data() Config {
 		FallDistance:        p.fallDistance,
 		Effects:             p.Effects(),
 	}
-}
-
-// SetInventoryRevision records the revision already saved with the inventory.
-func (p *Player) SetInventoryRevision(revision uuid.UUID) {
-	p.inventoryRevision = revision
 }
 
 // session returns the network session of the player. If it has one, it is returned. If not, a no-op session

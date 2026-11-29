@@ -51,7 +51,6 @@ func (p *Provider) fromJson(d jsonData, lookupWorld func(world.Dimension) *world
 	_ = conf.OffHand.SetItem(0, invData.OffHand)
 	conf.Armour.Set(invData.Helmet, invData.Chestplate, invData.Leggings, invData.Boots)
 	conf.HeldSlot = int(invData.MainHandSlot)
-	conf.InventoryRevision = d.InventoryRevision
 
 	for slot, stack := range echest {
 		_ = conf.EnderChestInventory.SetItem(slot, stack)
@@ -96,7 +95,6 @@ func (p *Provider) toJson(d player.Config, w *world.World) jsonData {
 		}),
 		EnderChestInventory: encodeItems(d.EnderChestInventory.Slots()),
 		Dimension:           int32(dim),
-		InventoryRevision:   d.InventoryRevision,
 	}
 }
 
@@ -121,7 +119,6 @@ type jsonData struct {
 	FireTicks                        int64
 	FallDistance                     float64
 	Dimension                        int32
-	InventoryRevision                uuid.UUID `json:"inventory_revision,omitzero"`
 }
 
 type jsonInventoryData struct {

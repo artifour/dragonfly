@@ -41,7 +41,6 @@ type Config struct {
 	EnchantmentSeed        int64
 	Experience             int
 	HeldSlot               int
-	InventoryRevision      uuid.UUID
 	Inventory              *inventory.Inventory
 	OffHand                *inventory.Inventory
 	Armour                 *inventory.Armour
@@ -74,7 +73,6 @@ func (cfg Config) Apply(data *world.EntityData) {
 		cooldowns:           make(map[string]time.Time),
 		mc:                  &entity.MovementComputer{Gravity: 0.08, Drag: 0.02, DragBeforeGravity: true},
 		heldSlot:            &slot,
-		inventoryRevision:   conf.InventoryRevision,
 		gameMode:            conf.GameMode,
 		skin:                conf.Skin,
 		enchantSeed:         conf.EnchantmentSeed,

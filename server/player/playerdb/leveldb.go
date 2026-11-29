@@ -32,20 +32,11 @@ func NewProvider(path string) (*Provider, error) {
 
 // Save ...
 func (p *Provider) Save(id uuid.UUID, d player.Config, w *world.World) error {
-	return p.save(id, d, w, nil)
-}
-
-// SaveSync persists the player snapshot before corresponding world changes are published.
-func (p *Provider) SaveSync(id uuid.UUID, d player.Config, w *world.World) error {
-	return p.save(id, d, w, &opt.WriteOptions{Sync: true})
-}
-
-func (p *Provider) save(id uuid.UUID, d player.Config, w *world.World, opts *opt.WriteOptions) error {
 	b, err := json.Marshal(p.toJson(d, w))
 	if err != nil {
 		return err
 	}
-	return p.db.Put(id[:], b, opts)
+	return p.db.Put(id[:], b, nil)
 }
 
 // Load ...
