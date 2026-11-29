@@ -954,6 +954,14 @@ func (s *Session) ViewSound(pos mgl64.Vec3, soundType world.Sound) {
 	s.playSound(pos, soundType, false)
 }
 
+// ViewEntitySound plays a sound if the source entity is visible to the session.
+func (s *Session) ViewEntitySound(source *world.EntityHandle, pos mgl64.Vec3, soundType world.Sound) {
+	if s.handleHidden(source) {
+		return
+	}
+	s.ViewSound(pos, soundType)
+}
+
 // OpenSign ...
 func (s *Session) OpenSign(pos cube.Pos, frontSide bool) {
 	blockPos := protocol.BlockPos{int32(pos[0]), int32(pos[1]), int32(pos[2])}

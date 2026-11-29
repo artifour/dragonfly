@@ -837,13 +837,21 @@ func (w *World) addParticle(pos mgl64.Vec3, p Particle) {
 
 // playSound plays a sound at a specific position in the World. Viewers of that
 // position will be able to hear the sound if they are close enough.
-func (w *World) playSound(tx *Tx, pos mgl64.Vec3, s Sound) {
+func (w *World) playSound(tx *Tx, pos mgl64.Vec3, s Sound, source *EntityHandle) {
 	ctx := tx.Event()
 	if w.Handler().HandleSound(ctx, s, pos); ctx.Cancelled() {
 		return
 	}
 	s.Play(w, pos)
 	for _, viewer := range w.viewersOf(pos) {
+		if source != nil {
+			if entityViewer, ok := viewer.(interface {
+				ViewEntitySound(*EntityHandle, mgl64.Vec3, Sound)
+			}); ok {
+				entityViewer.ViewEntitySound(source, pos, s)
+				continue
+			}
+		}
 		viewer.ViewSound(pos, s)
 	}
 }

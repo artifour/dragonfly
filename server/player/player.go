@@ -690,9 +690,9 @@ func (p *Player) Hurt(dmg float64, src world.DamageSource) (float64, bool) {
 		viewer.ViewEntityAction(p, entity.HurtAction{})
 	}
 	if src.Fire() {
-		p.tx.PlaySound(pos, sound.Burning{})
+		p.tx.PlayEntitySound(p, pos, sound.Burning{})
 	} else if _, ok := src.(entity.DrowningDamageSource); ok {
-		p.tx.PlaySound(pos, sound.Drowning{})
+		p.tx.PlayEntitySound(p, pos, sound.Drowning{})
 	}
 
 	p.Wake()
@@ -715,7 +715,7 @@ func (p *Player) applyTotemEffects() {
 	p.AddEffect(effect.New(effect.FireResistance, 1, time.Second*40))
 	p.AddEffect(effect.New(effect.Absorption, 2, time.Second*5))
 
-	p.tx.PlaySound(p.Position(), sound.Totem{})
+	p.tx.PlayEntitySound(p, p.Position(), sound.Totem{})
 
 	for _, viewer := range p.viewers() {
 		viewer.ViewEntityAction(p, entity.TotemUseAction{})
@@ -1721,7 +1721,7 @@ func (p *Player) UseItem() {
 		}
 		useCtx.CountSub, useCtx.NewItem = 1, usable.Consume(p.tx, p)
 		p.handleUseContext(useCtx)
-		p.tx.PlaySound(p.Position().Add(mgl64.Vec3{0, 1.5}), sound.Burp{})
+		p.tx.PlayEntitySound(p, p.Position().Add(mgl64.Vec3{0, 1.5}), sound.Burp{})
 	}
 }
 
@@ -1949,7 +1949,7 @@ func (p *Player) AttackEntity(e world.Entity) bool {
 			p.SetHeldItems(p.damageItem(i, durable.DurabilityInfo().AttackDurability), left)
 		}
 		n, vulnerable, _ := entity.HurtEntity(e, i.AttackDamage(), entity.AttackDamageSource{Attacker: p})
-		p.tx.PlaySound(entity.EyePosition(e), sound.Attack{Damage: !mgl64.FloatEqual(n, 0)})
+		p.tx.PlayEntitySound(p, entity.EyePosition(e), sound.Attack{Damage: !mgl64.FloatEqual(n, 0)})
 		if vulnerable {
 			p.Exhaust(0.1)
 		}
@@ -1980,7 +1980,7 @@ func (p *Player) AttackEntity(e world.Entity) bool {
 		p.SetHeldItems(p.damageItem(i, durable.DurabilityInfo().AttackDurability), left)
 	}
 
-	p.tx.PlaySound(entity.EyePosition(e), sound.Attack{Damage: !mgl64.FloatEqual(n, 0)})
+	p.tx.PlayEntitySound(p, entity.EyePosition(e), sound.Attack{Damage: !mgl64.FloatEqual(n, 0)})
 	if !vulnerable {
 		return true
 	}
@@ -2022,7 +2022,7 @@ func (p *Player) StartBreaking(pos cube.Pos, face cube.Face) {
 		}
 
 		p.tx.SetBlock(pos.Side(face), nil, nil)
-		p.tx.PlaySound(pos.Vec3(), sound.FireExtinguish{})
+		p.tx.PlayEntitySound(p, pos.Vec3(), sound.FireExtinguish{})
 		return
 	}
 
@@ -2125,7 +2125,7 @@ func (p *Player) ContinueBreaking(face cube.Face) {
 
 		// We send this sound only every so often. Vanilla doesn't send it every tick while breaking
 		// either. Every 5 ticks seems accurate.
-		p.tx.PlaySound(pos.Vec3(), sound.BlockBreaking{Block: b})
+		p.tx.PlayEntitySound(p, pos.Vec3(), sound.BlockBreaking{Block: b})
 	}
 	if breakTime := p.breakTime(pos); breakTime != p.lastBreakDuration {
 		for _, viewer := range p.viewers() {
@@ -2172,7 +2172,7 @@ func (p *Player) placeBlock(pos cube.Pos, b world.Block, ignoreBBox bool) bool {
 		return false
 	}
 	p.tx.SetBlock(pos, b, nil)
-	p.tx.PlaySound(pos.Vec3(), sound.BlockPlace{Block: b})
+	p.tx.PlayEntitySound(p, pos.Vec3(), sound.BlockPlace{Block: b})
 	p.SwingArm()
 	return true
 }
@@ -2424,7 +2424,7 @@ func (p *Player) Move(deltaPos mgl64.Vec3, deltaYaw, deltaPitch float64) {
 		}
 		if p.collidedHorizontally {
 			if force := horizontalVel.Len()*10.0 - 3.0; force > 0.0 {
-				p.tx.PlaySound(p.Position(), sound.Fall{Distance: force})
+				p.tx.PlayEntitySound(p, p.Position(), sound.Fall{Distance: force})
 				p.Hurt(force, entity.GlideDamageSource{})
 			}
 		}
@@ -3270,7 +3270,7 @@ func (p *Player) PunchAir() {
 		return
 	}
 	p.SwingArm()
-	p.tx.PlaySound(p.Position(), sound.Attack{})
+	p.tx.PlayEntitySound(p, p.Position(), sound.Attack{})
 }
 
 // UpdateDiagnostics updates the diagnostics of the player.
@@ -3356,7 +3356,7 @@ func (p *Player) damageItem(s item.Stack, d int) item.Stack {
 		d = enchantment.Unbreaking.Reduce(s.Item(), e.Level(), d)
 	}
 	if s = s.Damage(d); s.Empty() {
-		p.tx.PlaySound(p.Position(), sound.ItemBreak{})
+		p.tx.PlayEntitySound(p, p.Position(), sound.ItemBreak{})
 	}
 	return s
 }

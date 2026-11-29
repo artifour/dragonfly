@@ -256,7 +256,13 @@ func (tx *Tx) PlayEntityAnimation(e Entity, a EntityAnimation) {
 // PlaySound plays a sound at a specific position in the World. Viewers of that
 // position will be able to hear the sound if they are close enough.
 func (tx *Tx) PlaySound(pos mgl64.Vec3, s Sound) {
-	tx.World().playSound(tx, pos, s)
+	tx.World().playSound(tx, pos, s, nil)
+}
+
+// PlayEntitySound plays a sound with an entity as its source. Viewers that
+// support entity sounds can use the source to decide whether to play it.
+func (tx *Tx) PlayEntitySound(source Entity, pos mgl64.Vec3, s Sound) {
+	tx.World().playSound(tx, pos, s, source.H())
 }
 
 // AddEntity adds an EntityHandle to a World. The Entity will be visible to all

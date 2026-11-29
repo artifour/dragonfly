@@ -733,7 +733,7 @@ func (s *Session) broadcastArmourFunc(tx *world.Tx, c Controllable) inventory.Sl
 		}
 
 		if !after.Empty() && inTransaction {
-			tx.PlaySound(entity.EyePosition(c), sound.EquipItem{Item: after.Item()})
+			tx.PlayEntitySound(c, entity.EyePosition(c), sound.EquipItem{Item: after.Item()})
 		}
 	}
 }

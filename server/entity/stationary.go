@@ -54,7 +54,7 @@ func (s *StationaryBehaviour) Tick(e *Ent, tx *world.Tx) *Movement {
 
 	if e.Age() == 0 {
 		for _, ss := range s.conf.SpawnSounds {
-			tx.PlaySound(e.Position(), ss)
+			tx.PlayEntitySound(e, e.Position(), ss)
 		}
 	}
 	if s.conf.Tick != nil {
