@@ -90,6 +90,7 @@ type playerData struct {
 
 	deathPos       *mgl64.Vec3
 	deathDimension world.Dimension
+	spirit         bool
 
 	enchantSeed int64
 
@@ -623,7 +624,7 @@ func (p *Player) blocksUnder() (low, high cube.Pos) {
 // final damage dealt to the Player and if the Player was vulnerable to this
 // kind of damage.
 func (p *Player) Hurt(dmg float64, src world.DamageSource) (float64, bool) {
-	if _, ok := p.Effect(effect.FireResistance); (ok && src.Fire()) || p.Dead() || !p.GameMode().AllowsTakingDamage() || dmg < 0 {
+	if _, ok := p.Effect(effect.FireResistance); (ok && src.Fire()) || p.Dead() || p.Spirit() || !p.GameMode().AllowsTakingDamage() || dmg < 0 {
 		return 0, false
 	}
 	totalDamage := p.FinalDamageFrom(dmg, src)
@@ -760,7 +761,7 @@ func (p *Player) Absorption() float64 {
 // source of the velocity, typically the position of an attacking entity. The source is used to calculate the
 // direction which the entity should be knocked back in.
 func (p *Player) KnockBack(src mgl64.Vec3, force, height float64) {
-	if p.Dead() || !p.GameMode().AllowsTakingDamage() {
+	if p.Dead() || p.Spirit() || !p.GameMode().AllowsTakingDamage() {
 		return
 	}
 	p.knockBack(src, force, height)
@@ -854,7 +855,7 @@ func (*Player) BeaconAffected() bool {
 // Exhaust exhausts the player by the amount of points passed if the player is in survival mode. If the total
 // exhaustion level exceeds 4, a saturation point, or food point, if saturation is 0, will be subtracted.
 func (p *Player) Exhaust(points float64) {
-	if !p.GameMode().AllowsTakingDamage() || p.tx.World().Difficulty().FoodRegenerates() {
+	if p.Spirit() || !p.GameMode().AllowsTakingDamage() || p.tx.World().Difficulty().FoodRegenerates() {
 		return
 	}
 	before := p.hunger.Food()
@@ -908,6 +909,13 @@ func (p *Player) kill(src world.DamageSource) {
 	p.StopSneaking()
 	p.StopSprinting()
 
+	if p.Spirit() {
+		p.AbortBreaking()
+		p.usingItem = false
+		p.StopGliding()
+		p.StopFlying()
+	}
+
 	pos := p.Position()
 	if !keepInv && p.GameMode() != world.GameModeSpectator {
 		p.dropItems()
@@ -917,6 +925,14 @@ func (p *Player) kill(src world.DamageSource) {
 	}
 
 	p.deathPos, p.deathDimension = &pos, p.tx.World().Dimension()
+
+	if p.Spirit() {
+		p.MoveItemsToInventory()
+		p.session().CloseDeathInterfaces(p.tx)
+		// During an immediate respawn, the client signals readiness with a Respawn packet.
+		p.session().SendSearchingRespawn(pos, p)
+		return
+	}
 
 	// Wait a little before removing the entity. The client displays a death
 	// animation while the player is dying.
@@ -995,11 +1011,16 @@ func (p *Player) respawn(f func(p *Player)) {
 		return
 	}
 
-	blockPos, w, spawnObstructed, _ := p.spawnLocation()
-	pos := blockPos.Vec3Middle()
-
-	if spawnObstructed {
-		p.Messaget(chat.MessageBedNotValid)
+	var pos mgl64.Vec3
+	w := p.tx.World()
+	if !p.Spirit() {
+		blockPos, spawnWorld, spawnObstructed, _ := p.spawnLocation()
+		pos, w = blockPos.Vec3Middle(), spawnWorld
+		if spawnObstructed {
+			p.Messaget(chat.MessageBedNotValid)
+		}
+	} else {
+		pos = p.Position()
 	}
 
 	p.addHealth(p.MaxHealth())
@@ -1009,6 +1030,18 @@ func (p *Player) respawn(f func(p *Player)) {
 	p.ResetFallDistance()
 
 	p.Handler().HandleRespawn(p, &pos, &w)
+
+	if p.Spirit() && w == p.tx.World() {
+		p.forceTeleport(pos)
+		p.session().SendRespawn(pos, p)
+		p.SetVisible()
+		if f != nil {
+			f(p)
+		} else if handler, ok := p.Handler().(interface{ HandleSpiritSpawn(*Player) }); ok {
+			handler.HandleSpiritSpawn(p)
+		}
+		return
+	}
 
 	sess := p.session()
 	src := p.tx.World()
@@ -1244,10 +1277,18 @@ func (p *Player) StopGliding() {
 	p.updateState()
 }
 
-// StartFlying makes the player start flying if they aren't already. It requires the player to be in a gamemode which
-// allows flying.
+// RefreshFlight synchronises flight and client abilities after a change to the spirit state.
+func (p *Player) RefreshFlight() {
+	if (p.Spirit() || !p.GameMode().AllowsFlying()) && p.Flying() {
+		p.StopFlying()
+		return
+	}
+	p.session().SendAbilities(p)
+}
+
+// StartFlying makes the player fly if its game mode and spirit state allow it.
 func (p *Player) StartFlying() {
-	if !p.GameMode().AllowsFlying() || p.Flying() {
+	if !p.GameMode().AllowsFlying() || p.Spirit() || p.Flying() {
 		return
 	}
 	p.flying = true
@@ -1592,7 +1633,7 @@ func (p *Player) SetCooldown(item world.Item, cooldown time.Duration) {
 // unless the held item implements the item.Usable interface, in which case it will be activated.
 // This generally happens for items such as throwable items like snowballs.
 func (p *Player) UseItem() {
-	if p.GameMode() == world.GameModeSpectator {
+	if p.Spirit() || p.GameMode() == world.GameModeSpectator {
 		return
 	}
 	i, _ := p.HeldItems()
@@ -1868,6 +1909,9 @@ func (p *Player) UseItemOnEntity(e world.Entity) bool {
 // If the player cannot reach the entity at its position, the method returns immediately.
 func (p *Player) AttackEntity(e world.Entity) bool {
 	if !p.canReach(e.Position()) {
+		return false
+	}
+	if target, ok := e.(*Player); ok && target.Spirit() {
 		return false
 	}
 
@@ -2457,7 +2501,7 @@ func (p *Player) Rotation() cube.Rotation {
 // Collect makes the player collect the item stack passed, adding it to the inventory. The amount of items that could
 // be added is returned.
 func (p *Player) Collect(s item.Stack) (int, bool) {
-	if p.Dead() || !p.GameMode().AllowsInteraction() {
+	if p.Dead() || p.Spirit() || !p.GameMode().AllowsInteraction() {
 		return 0, false
 	}
 	ctx := NewEventContext(p.tx, p)
@@ -2540,7 +2584,7 @@ func (p *Player) SetExperienceProgress(progress float64) {
 // CanCollectExperience checks if the player can collect experience, which is true if the player is not dead,
 // is in a game mode that allows interaction and if 100ms have passed since the last experience collection.
 func (p *Player) CanCollectExperience() bool {
-	if p.Dead() || !p.GameMode().AllowsInteraction() {
+	if p.Dead() || p.Spirit() || !p.GameMode().AllowsInteraction() {
 		return false
 	}
 	if last := p.lastXPPickup; last != nil && time.Since(*last) < time.Millisecond*100 {
@@ -2686,7 +2730,9 @@ func (p *Player) Tick(tx *world.Tx, current int64) {
 
 	p.effects.Tick(p, p.tx)
 
-	p.tickFood()
+	if !p.Spirit() {
+		p.tickFood()
+	}
 	p.tickAirSupply()
 
 	if p.Position()[1] < float64(p.tx.Range()[0]) {
@@ -2738,6 +2784,10 @@ func (p *Player) Tick(tx *world.Tx, current int64) {
 		p.Handler().HandleChangeWorld(p, p.prevWorld, tx.World())
 	}
 	p.prevWorld = tx.World()
+
+	if handler, ok := p.Handler().(interface{ HandlePlayerTick(*Player) }); ok {
+		handler.HandlePlayerTick(p)
+	}
 
 	if p.session() == session.Nop && !p.Immobile() {
 		m := p.mc.TickMovement(p, p.Position(), p.Velocity(), p.Rotation(), p.tx)
@@ -3037,7 +3087,7 @@ func (p *Player) checkEntityInsiders(entityBBox cube.BBox) {
 
 // checkEntitySteppers checks if the player is standing on any EntityStepper blocks.
 func (p *Player) checkEntitySteppers() {
-	if !p.OnGround() || p.GameMode() == world.GameModeSpectator {
+	if !p.OnGround() || p.Spirit() || p.GameMode() == world.GameModeSpectator {
 		return
 	}
 	low, high := p.blocksUnder()
@@ -3344,7 +3394,7 @@ func (p *Player) addNewItem(ctx *item.UseContext) {
 // is either survival or creative mode.
 func (p *Player) canReach(pos mgl64.Vec3) bool {
 	dist := entity.EyePosition(p).Sub(pos).Len()
-	return !p.Dead() && p.GameMode().AllowsInteraction() &&
+	return !p.Dead() && !p.Spirit() && p.GameMode().AllowsInteraction() &&
 		(dist <= 8.0 || (dist <= 14.0 && p.GameMode().CreativeInventory()))
 }
 
@@ -3424,6 +3474,7 @@ func (p *Player) Data() Config {
 		Velocity:            p.Velocity(),
 		Health:              p.Health(),
 		MaxHealth:           p.MaxHealth(),
+		Spirit:              p.Spirit(),
 		FoodTick:            p.hunger.foodTick,
 		Food:                p.hunger.foodLevel,
 		Exhaustion:          p.hunger.exhaustionLevel,

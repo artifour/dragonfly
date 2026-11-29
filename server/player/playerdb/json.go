@@ -23,6 +23,7 @@ func (p *Provider) fromJson(d jsonData, lookupWorld func(world.Dimension) *world
 		Velocity:            d.Velocity,
 		Health:              d.Health,
 		MaxHealth:           d.MaxHealth,
+		Spirit:              d.Spirit,
 		Food:                d.Hunger,
 		FoodTick:            d.FoodTick,
 		Exhaustion:          d.ExhaustionLevel,
@@ -70,6 +71,7 @@ func (p *Provider) toJson(d player.Config, w *world.World) jsonData {
 		Pitch:           d.Rotation.Pitch(),
 		Health:          d.Health,
 		MaxHealth:       d.MaxHealth,
+		Spirit:          d.Spirit,
 		Hunger:          d.Food,
 		FoodTick:        d.FoodTick,
 		ExhaustionLevel: d.Exhaustion,
@@ -103,6 +105,7 @@ type jsonData struct {
 	Position, Velocity               mgl64.Vec3
 	Yaw, Pitch                       float64
 	Health, MaxHealth                float64
+	Spirit                           bool `json:"dead,omitempty"`
 	Hunger                           int
 	FoodTick                         int
 	ExhaustionLevel, SaturationLevel float64

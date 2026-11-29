@@ -57,7 +57,8 @@ type Server struct {
 	pmu sync.RWMutex
 	// p holds a map of all players currently connected to the server. When they
 	// leave, they are removed from the map.
-	p map[uuid.UUID]*onlinePlayer
+	p       map[uuid.UUID]*onlinePlayer
+	joining map[uuid.UUID]struct{}
 	// pwg is a sync.WaitGroup used to wait for all players to be disconnected
 	// before server shutdown, so that their data is saved properly.
 	pwg sync.WaitGroup
@@ -76,9 +77,10 @@ type incoming struct {
 
 // onlinePlayer holds the entity handle, XUID and name of a player.
 type onlinePlayer struct {
-	handle *world.EntityHandle
-	xuid   string
-	name   string
+	handle  *world.EntityHandle
+	xuid    string
+	name    string
+	release func()
 }
 
 // New creates a Server using a default Config. The Server's worlds are created
@@ -138,15 +140,28 @@ func (srv *Server) Accept() iter.Seq[*player.Player] {
 				return
 			}
 			srv.pmu.Lock()
-			srv.p[inc.p.handle.UUID()] = inc.p
+			id := inc.p.handle.UUID()
+			delete(srv.joining, id)
+			srv.p[id] = inc.p
 			srv.pmu.Unlock()
 
 			ret, err := world.Call(context.Background(), inc.w, func(tx *world.Tx) (bool, error) {
+				var handler player.Handler
+				if srv.conf.PreparePlayer != nil {
+					handler, inc.p.release = srv.conf.PreparePlayer(inc.p.handle, inc.conf)
+				}
+				inc.s.SetHandle(inc.p.handle, inc.conf.Skin)
 				p := tx.AddEntity(inc.p.handle).(*player.Player)
+				if handler != nil {
+					p.Handle(handler)
+				}
 				inc.s.Spawn(p, tx)
 				return !yield(p), nil
 			})
 			if err != nil {
+				if inc.p.release != nil {
+					inc.p.release()
+				}
 				srv.pmu.Lock()
 				delete(srv.p, inc.p.handle.UUID())
 				srv.pmu.Unlock()
@@ -464,6 +479,25 @@ func (srv *Server) wait() {
 // channel.
 func (srv *Server) finaliseConn(ctx context.Context, conn session.Conn, l Listener) {
 	id := uuid.MustParse(conn.IdentityData().Identity)
+	srv.pmu.Lock()
+	_, joining := srv.joining[id]
+	if joining || srv.p[id] != nil {
+		srv.pmu.Unlock()
+		_ = l.Disconnect(conn, "Already logged in.")
+		return
+	}
+	srv.joining[id] = struct{}{}
+	srv.pmu.Unlock()
+
+	enqueued := false
+	defer func() {
+		if !enqueued {
+			srv.pmu.Lock()
+			delete(srv.joining, id)
+			srv.pmu.Unlock()
+		}
+	}()
+
 	data := srv.defaultGameData()
 
 	d, w, err := srv.conf.PlayerProvider.Load(id, srv.dimension)
@@ -486,13 +520,9 @@ func (srv *Server) finaliseConn(ctx context.Context, conn session.Conn, l Listen
 		srv.conf.Log.Debug("spawn failed: "+err.Error(), "raddr", conn.RemoteAddr())
 		return
 	}
-	if _, ok := srv.Player(id); ok {
-		_ = l.Disconnect(conn, "Already logged in.")
-		srv.conf.Log.Debug("spawn failed: already logged in", "raddr", conn.RemoteAddr())
-		return
-	}
 	_ = conn.WritePacket(&packet.ItemRegistry{Items: srv.customItems})
 	srv.incoming <- srv.createPlayer(id, conn, d, w)
+	enqueued = true
 }
 
 // defaultGameData returns a minecraft.GameData as sent for a new player. It
@@ -548,11 +578,10 @@ func (srv *Server) dimension(dimension world.Dimension) *world.World {
 // handleSessionClose handles the closing of a session. It removes the player
 // of the session from the server.
 func (srv *Server) handleSessionClose(tx *world.Tx, c session.Controllable) {
-	srv.pmu.Lock()
-	_, ok := srv.p[c.UUID()]
-	delete(srv.p, c.UUID())
-	srv.pmu.Unlock()
-	if !ok {
+	srv.pmu.RLock()
+	online := srv.p[c.UUID()]
+	srv.pmu.RUnlock()
+	if online == nil || online.handle != c.H() {
 		// When a player disconnects immediately after a session is started, it
 		// might not be added to the players map yet. This is expected, but we
 		// need to be careful not to crash when this happens.
@@ -566,6 +595,12 @@ func (srv *Server) handleSessionClose(tx *world.Tx, c session.Controllable) {
 	} else {
 		srv.conf.Log.Error("Save player data: player's worlds closed before teardown; data not saved", "uuid", c.UUID())
 	}
+	if online.release != nil {
+		online.release()
+	}
+	srv.pmu.Lock()
+	delete(srv.p, c.UUID())
+	srv.pmu.Unlock()
 	srv.pwg.Done()
 }
 
@@ -592,7 +627,6 @@ func (srv *Server) createPlayer(id uuid.UUID, conn session.Conn, conf player.Con
 	conf.Session = s
 
 	handle := world.EntitySpawnOpts{Position: conf.Position, ID: id}.New(player.Type, conf)
-	s.SetHandle(handle, conf.Skin)
 	return incoming{s: s, w: w, conf: conf, p: &onlinePlayer{name: conf.Name, xuid: conf.XUID, handle: handle}}
 }
 

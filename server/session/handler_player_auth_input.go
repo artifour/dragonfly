@@ -68,6 +68,13 @@ func (h PlayerAuthInputHandler) handleMovement(pk *packet.PlayerAuthInput, s *Se
 
 // handleActions handles the actions with the world that are present in the PlayerAuthInput packet.
 func (h PlayerAuthInputHandler) handleActions(pk *packet.PlayerAuthInput, s *Session, tx *world.Tx, c Controllable) error {
+	if isSpirit(c) {
+		h.handleInputFlags(pk.InputData, s, c)
+		if req, ok := pk.ItemStackRequest.Value(); ok && pk.InputData.Load(packet.InputFlagPerformItemStackRequest) {
+			s.handlers[packet.IDItemStackRequest].(*ItemStackRequestHandler).reject(req.RequestID, s, tx)
+		}
+		return nil
+	}
 	if pk.InputData.Load(packet.InputFlagPerformItemInteraction) {
 		data, ok := pk.ItemInteractionData.Value()
 		if !ok {
@@ -128,7 +135,7 @@ func (h PlayerAuthInputHandler) handleInputFlags(flags protocol.InputFlags, s *S
 	if flags.Load(packet.InputFlagStopSwimming) {
 		c.StopSwimming()
 	}
-	if flags.Load(packet.InputFlagStartGliding) {
+	if flags.Load(packet.InputFlagStartGliding) && !isSpirit(c) {
 		c.StartGliding()
 	}
 	if flags.Load(packet.InputFlagStopGliding) {
@@ -143,13 +150,13 @@ func (h PlayerAuthInputHandler) handleInputFlags(flags protocol.InputFlags, s *S
 	if flags.Load(packet.InputFlagStopCrawling) {
 		c.StopCrawling()
 	}
-	if flags.Load(packet.InputFlagMissedSwing) {
+	if flags.Load(packet.InputFlagMissedSwing) && !isSpirit(c) {
 		s.swingingArm.Store(true)
 		defer s.swingingArm.Store(false)
 		c.PunchAir()
 	}
 	if flags.Load(packet.InputFlagStartFlying) {
-		if !c.GameMode().AllowsFlying() {
+		if !c.GameMode().AllowsFlying() || isSpirit(c) {
 			s.conf.Log.Debug("process packet: PlayerAuthInput: flying flag enabled while unable to fly")
 			s.SendAbilities(c)
 		} else {

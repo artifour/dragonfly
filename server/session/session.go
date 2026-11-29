@@ -57,6 +57,7 @@ type Session struct {
 	currentEntityRuntimeID uint64
 	// entityRuntimeIDs holds the runtime IDs of entities shown to the session.
 	entityRuntimeIDs map[*world.EntityHandle]uint64
+	shownPlayers     map[*world.EntityHandle]struct{}
 	entities         map[uint64]*world.EntityHandle
 	hiddenEntities   map[uuid.UUID]struct{}
 
@@ -191,6 +192,7 @@ func (conf Config) New(conn Conn) *Session {
 		handlers:               map[uint32]packetHandler{},
 		packets:                make(chan packet.Packet, 256),
 		entityRuntimeIDs:       map[*world.EntityHandle]uint64{},
+		shownPlayers:           map[*world.EntityHandle]struct{}{},
 		entities:               map[uint64]*world.EntityHandle{},
 		hiddenEntities:         map[uuid.UUID]struct{}{},
 		blobs:                  map[uint64][]byte{},
@@ -282,7 +284,7 @@ func (s *Session) Spawn(c Controllable, tx *world.Tx) {
 	s.sendInv(s.armour.Inventory(), protocol.WindowIDArmour)
 
 	chat.Global.Subscribe(c)
-	if !s.conf.JoinMessage.Zero() {
+	if !s.conf.JoinMessage.Zero() && !isSpirit(c) {
 		chat.Global.Writet(s.conf.JoinMessage, s.conn.IdentityData().DisplayName)
 	}
 
@@ -312,8 +314,6 @@ func (s *Session) close(tx *world.Tx, c Controllable) {
 		_ = s.viewLayer.Close()
 	}
 
-	s.conf.HandleStop(tx, c)
-
 	// Clear the inventories so that they no longer hold references to the connection.
 	_ = s.inv.Close()
 	_ = s.offHand.Close()
@@ -323,7 +323,7 @@ func (s *Session) close(tx *world.Tx, c Controllable) {
 		s.chunkLoader.Close(tx)
 	}
 
-	if !s.conf.QuitMessage.Zero() {
+	if !s.conf.QuitMessage.Zero() && !isSpirit(c) {
 		chat.Global.Writet(s.conf.QuitMessage, s.conn.IdentityData().DisplayName)
 	}
 	chat.Global.Unsubscribe(c)
@@ -341,7 +341,9 @@ func (s *Session) close(tx *world.Tx, c Controllable) {
 	s.entityMutex.Lock()
 	clear(s.entityRuntimeIDs)
 	clear(s.entities)
+	clear(s.shownPlayers)
 	s.entityMutex.Unlock()
+	s.conf.HandleStop(tx, c)
 }
 
 // CloseConnection closes the underlying connection of the session so that the session ends up being closed
@@ -571,6 +573,9 @@ func (s *Session) handlePacket(pk packet.Packet, tx *world.Tx, c Controllable) (
 		// A nil handler means it was explicitly unhandled.
 		return nil
 	}
+	if isSpirit(c) && !s.allowSpiritPacket(pk, tx, c) {
+		return nil
+	}
 	if err := handler.Handle(pk, s, tx, c); err != nil {
 		return fmt.Errorf("%T: %w", pk, err)
 	}
@@ -626,6 +631,10 @@ func (s *Session) registerHandlers() {
 // writePacket writes a packet to the session's connection if it is not Nop.
 func (s *Session) writePacket(pk packet.Packet) {
 	if s == Nop {
+		return
+	}
+	pk = s.visibilityPacket(pk)
+	if pk == nil {
 		return
 	}
 	select {

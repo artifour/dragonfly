@@ -89,6 +89,14 @@ func (s *Session) SendRespawn(pos mgl64.Vec3, c Controllable) {
 	})
 }
 
+func (s *Session) SendSearchingRespawn(pos mgl64.Vec3, c Controllable) {
+	s.writePacket(&packet.Respawn{
+		Position:        vec64To32(pos.Add(entityOffset(c))),
+		State:           packet.RespawnStateSearchingForSpawn,
+		EntityRuntimeID: selfEntityRuntimeID,
+	})
+}
+
 // SendPlayerSpawn updates the player's spawn point on the client-side. There is currently little reason
 // to do so other than to prevent the client-side "Respawn point set" message when sleeping in a bed.
 func (s *Session) SendPlayerSpawn(pos mgl64.Vec3) {
@@ -520,32 +528,35 @@ func (s *Session) SendGameMode(c Controllable) {
 // SendAbilities sends the abilities of the Controllable entity of the session to the client.
 func (s *Session) SendAbilities(c Controllable) {
 	mode, abilities := c.GameMode(), uint32(0)
-	if mode.AllowsFlying() {
+	spirit := isSpirit(c)
+	spectator := mode == world.GameModeSpectator && !spirit
+
+	if mode.AllowsFlying() && !spirit {
 		abilities |= protocol.AbilityMayFly
 		if c.Flying() {
 			abilities |= protocol.AbilityFlying
 		}
 	}
-	if !mode.HasCollision() {
+	if !mode.HasCollision() && !spirit {
 		abilities |= protocol.AbilityNoClip
 		defer c.StartFlying()
 		// If the client is currently on the ground and turned to spectator mode, it will be unable to sprint during
 		// flight. In order to allow this, we force the client to be flying through a MovePlayer packet.
 		s.ViewEntityTeleport(c, c.Position())
 	}
-	if !mode.AllowsTakingDamage() {
+	if !mode.AllowsTakingDamage() || spirit {
 		abilities |= protocol.AbilityInvulnerable
 	}
-	if mode.CreativeInventory() {
+	if mode.CreativeInventory() && !spirit {
 		abilities |= protocol.AbilityInstantBuild
 	}
-	if mode.AllowsEditing() {
+	if mode.AllowsEditing() && !spirit {
 		abilities |= protocol.AbilityBuild | protocol.AbilityMine
 	}
-	if mode.AllowsInteraction() {
+	if mode.AllowsInteraction() && !spirit {
 		abilities |= protocol.AbilityDoorsAndSwitches | protocol.AbilityOpenContainers | protocol.AbilityAttackPlayers | protocol.AbilityAttackMobs
 	}
-	if mode == world.GameModeSpectator {
+	if spectator {
 		abilities = protocol.AbilityBuild | protocol.AbilityMine | protocol.AbilityDoorsAndSwitches | protocol.AbilityOpenContainers |
 			protocol.AbilityAttackPlayers | protocol.AbilityAttackMobs
 	}
@@ -564,7 +575,7 @@ func (s *Session) SendAbilities(c Controllable) {
 			},
 		},
 	}}
-	if mode == world.GameModeSpectator {
+	if spectator {
 		pk.AbilityData.Layers = append([]protocol.AbilityLayer{spectatorAbilityLayer}, pk.AbilityData.Layers...)
 	}
 	s.writePacket(pk)

@@ -77,9 +77,10 @@ var followBox = cube.Box(-8, -8, -8, 8, 8, 8)
 func (exp *ExperienceOrbBehaviour) tick(e *Ent, tx *world.Tx) {
 	targetEnt, ok := exp.target.Entity(tx)
 	target, _ := targetEnt.(experienceCollector)
+	spirit, _ := targetEnt.(interface{ Spirit() bool })
 
 	pos := e.Position()
-	hasTarget := ok && !target.Dead() && pos.Sub(target.Position()).Len() <= 8
+	hasTarget := ok && !target.Dead() && (spirit == nil || !spirit.Spirit()) && pos.Sub(target.Position()).Len() <= 8
 	if !hasTarget && time.Since(exp.lastSearch) >= time.Second {
 		exp.findTarget(tx, pos)
 	} else if hasTarget {

@@ -28,6 +28,8 @@ import (
 
 // Config contains options for starting a Minecraft server.
 type Config struct {
+	// PreparePlayer runs before the session list or the world can show the player.
+	PreparePlayer func(*world.EntityHandle, player.Config) (player.Handler, func())
 	// Log is the Logger to use for logging information. If nil, Log is set to
 	// slog.Default(). Errors reported by the underlying network are only logged
 	// if Log has at least debug level.
@@ -190,6 +192,7 @@ func (conf Config) New() *Server {
 		conf:     conf,
 		incoming: make(chan incoming),
 		p:        make(map[uuid.UUID]*onlinePlayer),
+		joining:  make(map[uuid.UUID]struct{}),
 		world:    &world.World{}, nether: &world.World{}, end: &world.World{},
 	}
 	for _, lf := range conf.Listeners {
