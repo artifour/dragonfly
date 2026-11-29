@@ -136,9 +136,10 @@ func (i *ItemBehaviour) checkNearby(e *Ent, tx *world.Tx) {
 			continue
 		}
 		if collector, ok := other.(Collector); ok {
-			// A collector was within range to pick up the entity.
-			i.collect(e, collector, tx)
-			return
+			// Дух или игрок с полным инвентарём пропускает предмет к следующему игроку.
+			if i.collect(e, collector, tx) {
+				return
+			}
 		} else if other.H().Type() == ItemType {
 			// Another item entity was in range to merge with.
 			if i.merge(e, other.(*Ent), tx) {
@@ -169,11 +170,11 @@ func (i *ItemBehaviour) merge(e *Ent, other *Ent, tx *world.Tx) bool {
 }
 
 // collect makes a collector collect the item (or at least part of it).
-func (i *ItemBehaviour) collect(e *Ent, collector Collector, tx *world.Tx) {
+func (i *ItemBehaviour) collect(e *Ent, collector Collector, tx *world.Tx) bool {
 	pos := e.Position()
 	n, _ := collector.Collect(i.i)
 	if n == 0 {
-		return
+		return false
 	}
 	for _, viewer := range tx.Viewers(pos) {
 		viewer.ViewEntityAction(e, PickedUpAction{Collector: collector})
@@ -182,12 +183,13 @@ func (i *ItemBehaviour) collect(e *Ent, collector Collector, tx *world.Tx) {
 	if n == i.i.Count() {
 		// The collector picked up the entire stack.
 		_ = e.Close()
-		return
+		return true
 	}
 	// Create a new item entity and shrink it by the amount of items that the
 	// collector collected.
 	tx.AddEntity(NewItem(world.EntitySpawnOpts{Position: pos}, i.i.Grow(-n)))
 	_ = e.Close()
+	return true
 }
 
 // Collector represents an entity in the world that is able to collect an item, typically an entity such as

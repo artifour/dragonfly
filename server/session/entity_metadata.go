@@ -95,10 +95,18 @@ func (s *Session) addSpecificMetadata(e any, m protocol.EntityMetadata) {
 	if f, ok := e.(firework); ok {
 		m[protocol.EntityDataKeyDisplayFirework] = item.WriteNBT(item.NewStack(f.Firework(), 1), false)
 		if o, ok := e.(owned); ok && f.Attached() && o.Owner() != nil {
-			m[protocol.EntityDataKeyCustomDisplay] = int64(s.handleRuntimeID(o.Owner()))
+			owner := int64(-1)
+			if !s.handleHidden(o.Owner()) {
+				owner = int64(s.handleRuntimeID(o.Owner()))
+			}
+			m[protocol.EntityDataKeyCustomDisplay] = owner
 		}
 	} else if o, ok := e.(owned); ok && o.Owner() != nil {
-		m[protocol.EntityDataKeyOwner] = int64(s.handleRuntimeID(o.Owner()))
+		owner := int64(-1)
+		if !s.handleHidden(o.Owner()) {
+			owner = int64(s.handleRuntimeID(o.Owner()))
+		}
+		m[protocol.EntityDataKeyOwner] = owner
 	}
 	if sc, ok := e.(scaled); ok {
 		m[protocol.EntityDataKeyScale] = float32(sc.Scale())

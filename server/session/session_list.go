@@ -66,12 +66,19 @@ func (l *sessionList) Lookup(id uuid.UUID) (*Session, bool) {
 }
 
 func (l *sessionList) sendSessionTo(s, to *Session) {
+	if to.handleHidden(s.ent) {
+		return
+	}
 	runtimeID := uint64(selfEntityRuntimeID)
 
 	to.entityMutex.Lock()
 	if s != to {
-		to.currentEntityRuntimeID += 1
-		runtimeID = to.currentEntityRuntimeID
+		var exists bool
+		runtimeID, exists = to.entityRuntimeIDs[s.ent]
+		if !exists {
+			to.currentEntityRuntimeID++
+			runtimeID = to.currentEntityRuntimeID
+		}
 	}
 	to.entityRuntimeIDs[s.ent] = runtimeID
 	to.entities[runtimeID] = s.ent
@@ -95,14 +102,10 @@ func (l *sessionList) unsendSessionFrom(s, from *Session) {
 	from.entityMutex.Lock()
 	delete(from.entities, from.entityRuntimeIDs[s.ent])
 	delete(from.entityRuntimeIDs, s.ent)
+	delete(from.shownPlayers, s.ent)
 	from.entityMutex.Unlock()
 
-	from.writePacket(&packet.PlayerList{
-		Entries: []protocol.PlayerListEntry{{
-			ActionType: protocol.PlayerListActionRemove,
-			UUID:       s.ent.UUID(),
-		}},
-	})
+	from.removeListEntry(s.ent.UUID())
 }
 
 // skinToProtocol converts a skin to its protocol representation.

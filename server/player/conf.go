@@ -32,6 +32,7 @@ type Config struct {
 	Velocity               mgl64.Vec3
 	Health                 float64
 	MaxHealth              float64
+	Spirit                 bool
 	FoodTick               int
 	Food                   int
 	Exhaustion, Saturation float64
@@ -65,6 +66,7 @@ func (cfg Config) Apply(data *world.EntityData) {
 		armour:              conf.Armour,
 		hunger:              newHungerManager(),
 		health:              entity.NewHealthManager(conf.Health, conf.MaxHealth), // 20, 20
+		spirit:              conf.Spirit,
 		experience:          entity.NewExperienceManager(),
 		effects:             entity.NewEffectManager(conf.Effects...),
 		locale:              conf.Locale,
