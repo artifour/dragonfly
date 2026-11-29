@@ -56,6 +56,8 @@ type playerData struct {
 	inv, offHand, enderChest, ui *inventory.Inventory
 	armour                       *inventory.Armour
 	heldSlot                     *uint32
+	vehicle                      *world.EntityHandle
+	seat                         mgl64.Vec3
 
 	sneaking, sprinting, swimming, gliding, crawling, flying,
 	invisible, immobile, onGround, usingItem bool
@@ -939,6 +941,7 @@ func (p *Player) kill(src world.DamageSource) {
 
 	keepInv := false
 	p.Handler().HandleDeath(p, src, &keepInv)
+	p.LeaveVehicle(false)
 	p.StopSneaking()
 	p.StopSprinting()
 

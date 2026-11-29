@@ -892,6 +892,31 @@ func (w *World) addEntityAt(tx *Tx, handle *EntityHandle, pos mgl64.Vec3) Entity
 	return e
 }
 
+// updateEntityChunk moves the entity between columns and updates its viewers.
+func (w *World) updateEntityChunk(e Entity, oldPos, pos ChunkPos, c *Column) {
+	handle := e.H()
+	w.entities[handle] = pos
+	c.Entities = append(c.Entities, handle)
+	c.modified = true
+
+	var previous []Viewer
+	if old, ok := w.chunks[oldPos]; ok {
+		old.Entities = sliceutil.DeleteVal(old.Entities, handle)
+		old.modified = true
+		previous = old.viewers
+	}
+	for _, viewer := range previous {
+		if !slices.Contains(c.viewers, viewer) {
+			viewer.HideEntity(e)
+		}
+	}
+	for _, viewer := range c.viewers {
+		if !slices.Contains(previous, viewer) {
+			showEntity(e, viewer)
+		}
+	}
+}
+
 // removeEntity removes an Entity from the World that is currently present in
 // it. Any viewers of the Entity will no longer be able to see it.
 // removeEntity returns the EntityHandle of the Entity. After removing an Entity
@@ -902,6 +927,9 @@ func (w *World) removeEntity(e Entity, tx *Tx) *EntityHandle {
 	if !found {
 		// The entity currently isn't in this world.
 		return nil
+	}
+	if listener, ok := e.(interface{ BeforeWorldRemove() }); ok {
+		listener.BeforeWorldRemove()
 	}
 	w.Handler().HandleEntityDespawn(tx, e)
 
@@ -1456,6 +1484,8 @@ func (w *World) loadChunkAsync(tx *Tx, pos ChunkPos, callback chunkCallback) boo
 // already have its own light calculated.
 func (w *World) addChunk(pos ChunkPos, c *chunk.Column) *Column {
 	column := w.columnFrom(c, pos)
+	// Entities may change their NBT without changing any blocks.
+	column.modified = len(column.Entities) > 0
 	w.chunks[pos] = column
 	for _, e := range column.Entities {
 		w.entities[e] = pos

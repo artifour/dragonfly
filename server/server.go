@@ -557,6 +557,7 @@ func (srv *Server) defaultGameData() minecraft.GameData {
 
 		ServerAuthoritativeInventory: true,
 		PlayerMovementSettings: protocol.PlayerMovementSettings{
+			RewindHistorySize:                32,
 			ServerAuthoritativeBlockBreaking: true,
 		},
 		Dimensions: srv.customDimensions,
